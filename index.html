@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Lớp học Robot">
-  <meta name="description" content="Alex, Sarah, Linda – ba robot trợ lý học tập cho bé. Trò chuyện bằng giọng nói tiếng Việt, chạy online và offline.">
+  <meta name="description" content="Alex, Sarah, Linda – ba robot trợ lý học tập cho bé. Gọi tên là robot xuất hiện, trò chuyện bằng giọng nói tiếng Việt.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -33,6 +33,7 @@
     <div class="right">
       <span id="net" class="pill">…</span>
       <span id="stars" class="pill star" title="Sao thưởng">⭐ <b id="starN">0</b></span>
+      <button id="btnKb" class="icon" aria-label="Bàn phím và nút bấm dự phòng" title="Bàn phím / nút bấm">⌨️</button>
       <button id="btnSet" class="icon" aria-label="Cài đặt">⚙️</button>
     </div>
   </header>
@@ -47,52 +48,61 @@
     </section>
     <section id="stage">
       <div class="rug"></div>
-      <div id="robotWrap"><div id="robot"></div></div>
+      <div id="bench" aria-hidden="true"></div>
+      <div id="robotWrap" class="gone"><div id="robot"></div></div>
     </section>
   </main>
 
   <footer id="panel">
-    <div id="quick"></div>
-    <div id="modes" role="list"></div>
-    <form id="form" autocomplete="off">
-      <input id="txt" type="text" placeholder="Nói hoặc gõ: “Alex ơi”, “kể chuyện”, “3 cộng 5”…" enterkeyhint="send" aria-label="Nhập câu hỏi">
-      <button id="mic" type="button" class="mic" aria-label="Bật micro để nói chuyện"><span>🎤</span></button>
-      <button id="send" type="submit" class="send" aria-label="Gửi">➤</button>
-    </form>
+    <div id="caption" aria-live="polite"></div>
+    <div id="hands">
+      <div id="orb" class="off" aria-label="Micro đang lắng nghe"><i></i><i></i><i></i><span id="orbIc">🎤</span></div>
+      <div id="orbTxt">Đang chuẩn bị micro…</div>
+    </div>
+    <div id="manual">
+      <div id="quick"></div>
+      <div id="modes" role="list"></div>
+      <form id="form" autocomplete="off">
+        <input id="txt" type="text" placeholder="Gõ: “Alex ơi”, “kể chuyện”, “3 cộng 5”…" enterkeyhint="send" aria-label="Nhập câu hỏi">
+        <button id="mic" type="button" class="mic" aria-label="Bật hoặc tắt micro"><span>🎤</span></button>
+        <button id="send" type="submit" class="send" aria-label="Gửi">➤</button>
+      </form>
+    </div>
     <div id="toast" role="status"></div>
   </footer>
 
-  <div id="start" class="overlay">
+  <div id="start" class="overlay hidden">
     <div class="card">
       <h1>Lớp học Robot</h1>
-      <p class="sub">Chạm vào bạn robot muốn học cùng. Sau đó hãy gọi tên: <b>“Alex ơi”</b>, <b>“Sarah ơi”</b>, <b>“Linda ơi”</b>.</p>
+      <p class="sub" id="startSub">Chạm vào màn hình một lần để mở loa và micro.</p>
       <div id="pick"></div>
-      <p class="hint">🎤 Cho phép micro để trò chuyện bằng tiếng Việt · 📴 Hoạt động cả khi không có mạng</p>
+      <p class="hint">Sau đó chỉ cần gọi tên: <b>“Alex ơi”</b>, <b>“Sarah ơi”</b>, <b>“Linda ơi”</b> 🎤</p>
+      <button id="btnGo" class="btn primary big" type="button">👋 Bắt đầu</button>
     </div>
   </div>
 
   <div id="settings" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Cài đặt">
     <div class="card set">
       <h2>⚙️ Cài đặt</h2>
-      <label class="row"><span>Dùng AI khi có mạng</span><input type="checkbox" id="sAI"></label>
-      <label class="col"><span>Nhà cung cấp AI (gói miễn phí)</span>
-        <select id="sProv">
-          <option value="pollinations">Pollinations – không cần khóa</option>
-          <option value="gemini">Google Gemini – dán khóa API miễn phí</option>
-          <option value="custom">Tùy chọn (OpenAI tương thích: Groq, OpenRouter, Cerebras…)</option>
-        </select></label>
-      <label class="col" id="wKey"><span>Khóa API</span><input type="password" id="sKey" placeholder="Dán khóa API vào đây" autocomplete="off"></label>
-      <label class="col" id="wUrl"><span>Địa chỉ API (chat/completions)</span><input type="text" id="sUrl" placeholder="https://api.groq.com/openai/v1/chat/completions"></label>
-      <label class="col" id="wModel"><span>Tên mô hình (để trống = mặc định)</span><input type="text" id="sModel" placeholder="gemini-flash-latest"></label>
-      <label class="col"><span>Giọng đọc</span><select id="sVoice"></select></label>
-      <label class="col"><span>Tốc độ nói: <b id="sRateV">1.0</b></span><input type="range" id="sRate" min="0.7" max="1.3" step="0.05" value="1"></label>
-      <label class="row"><span>Tự bật micro khi bắt đầu</span><input type="checkbox" id="sAutoMic"></label>
+      <div class="status" id="aiStatus"></div>
+      <label class="row"><span>Dùng AI Google Gemini</span><input type="checkbox" id="sAI"></label>
+      <label class="col"><span>Khóa Google API cá nhân (không bắt buộc nếu máy chủ đã có khóa)</span>
+        <input type="password" id="sKey" placeholder="Dán khóa từ aistudio.google.com/apikey" autocomplete="off"></label>
+      <label class="col"><span>Mô hình trò chuyện</span><input type="text" id="sChat" placeholder="gemini-3.5-flash-lite"></label>
+      <label class="col"><span>Mô hình giọng nói</span><input type="text" id="sTts" placeholder="gemini-3.8-flash-lite-tts"></label>
+      <div class="col"><span>Giọng của từng robot</span>
+        <div class="vrow"><b>Alex</b><select id="vAlex"></select><button type="button" class="btn sm" data-t="alex">▶</button></div>
+        <div class="vrow"><b>Sarah</b><select id="vSarah"></select><button type="button" class="btn sm" data-t="sarah">▶</button></div>
+        <div class="vrow"><b>Linda</b><select id="vLinda"></select><button type="button" class="btn sm" data-t="linda">▶</button></div>
+      </div>
+      <label class="col"><span>Độ nhạy micro: <b id="sSensV">1.0</b> (tăng nếu bé nói nhỏ, giảm nếu phòng ồn)</span><input type="range" id="sSens" min="0.5" max="2.5" step="0.1" value="1"></label>
+      <label class="row"><span>Robot tự đi nghỉ khi bé im lặng lâu</span><input type="checkbox" id="sSleep"></label>
       <div class="row btns">
         <button id="btnInstall" class="btn hidden">📲 Cài app lên máy</button>
-        <button id="btnTest" class="btn">🔊 Nghe thử</button>
         <button id="btnClose" class="btn primary">Xong</button>
       </div>
       <p class="tiny" id="iosHint"></p>
+      <p class="tiny">🔒 Lời nói của bé được gửi tới Google để nhận diện và trả lời. Khóa API cá nhân chỉ lưu trên thiết bị này. Không nói thông tin riêng tư (tên đầy đủ, địa chỉ, số điện thoại).</p>
     </div>
   </div>
 </div>
@@ -101,6 +111,8 @@
 <script src="robot.js"></script>
 <script src="speech.js"></script>
 <script src="brain.js"></script>
+<script src="ai.js"></script>
+<script src="voice.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,249 @@
+/* AI: Google Gemini (gói miễn phí) – hiểu giọng nói, trò chuyện, tạo giọng đọc tiếng Việt.
+   Chạy qua proxy Netlify (/api/gemini, khóa được giấu) hoặc gọi trực tiếp bằng khóa cá nhân. */
+window.AI = (function () {
+  const BASE = 'https://generativelanguage.googleapis.com/v1beta';
+  const EMOS = ['neutral', 'happy', 'excited', 'sad', 'surprised', 'thinking', 'proud', 'singing'];
+  const ACTS = ['idle', 'wave', 'dance', 'sing', 'clap', 'cheer', 'think', 'point', 'bow', 'nod', 'shake'];
+  const st = {
+    mode: 'none', key: '',
+    chatModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'],
+    ttsModels: ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'],
+    goodChat: null, goodTts: null, ttsApi: 'interactions', cool: { chat: 0, tts: 0 }, hist: [], lastError: '', ttsFails: 0
+  };
+
+  /* ---------- tiện ích nhị phân ---------- */
+  function bytesToB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function b64ToBytes(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function wavFromPcm16(pcm, rate) {
+    const n = pcm.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, pcm[i], true);
+    return buf;
+  }
+  function toWav(u8, mime) {
+    if (u8.length > 12 && u8[0] === 82 && u8[1] === 73 && u8[2] === 70 && u8[3] === 70) return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+    const m = /rate=(\d+)/i.exec(mime || ''); const rate = m ? parseInt(m[1], 10) : 24000;
+    const even = u8.length - (u8.length % 2);
+    const pcm = new Int16Array(even / 2); const dv = new DataView(u8.buffer, u8.byteOffset, even);
+    for (let i = 0; i < pcm.length; i++) pcm[i] = dv.getInt16(i * 2, true);
+    return wavFromPcm16(pcm, rate);
+  }
+  function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length.toString(36); }
+
+  /* ---------- gọi API ---------- */
+  async function detect(cfg) {
+    st.key = (cfg && cfg.key) || '';
+    if (cfg && cfg.chatModel) st.chatModels = [cfg.chatModel].concat(st.chatModels.filter(m => m !== cfg.chatModel));
+    if (cfg && cfg.ttsModel) st.ttsModels = [cfg.ttsModel].concat(st.ttsModels.filter(m => m !== cfg.ttsModel));
+    st.mode = 'none';
+    if (cfg && cfg.ai === false) return st.mode;
+    if (/^https?:/.test(location.protocol) && navigator.onLine !== false) {
+      try {
+        const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 3500);
+        const r = await fetch('/api/gemini', { cache: 'no-store', signal: ac.signal }); clearTimeout(tm);
+        if (r.ok) { const j = await r.json(); if (j && j.key) { st.mode = 'proxy'; return st.mode; } }
+      } catch (e) { /* không có proxy */ }
+    }
+    if (st.key) st.mode = 'key';
+    return st.mode;
+  }
+  function err(status, detail, name) { const e = new Error('HTTP ' + status); e.status = status; e.detail = String(detail || '').slice(0, 300); if (name) e.name = name; return e; }
+  async function call(kind, model, body, ms) {
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), ms || 25000);
+    try {
+      let r;
+      if (st.mode === 'proxy') r = await fetch('/api/gemini', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, model, body }), signal: ac.signal });
+      else if (st.mode === 'key') {
+        const url = kind === 'generate' ? `${BASE}/models/${encodeURIComponent(model)}:generateContent` : `${BASE}/interactions`;
+        r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.key }, body: JSON.stringify(kind === 'generate' ? body : Object.assign({}, body, { model })), signal: ac.signal });
+      } else throw err(0, 'no_ai');
+      const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch (e) { /* không phải JSON */ }
+      if (!r.ok) throw err(r.status, (j && ((j.error && (j.error.message || j.error)) || j.message)) || txt);
+      return j;
+    } catch (e) { if (e.name === 'AbortError') throw err(0, 'timeout', 'Timeout'); throw e; }
+    finally { clearTimeout(tm); }
+  }
+  function retryMs(e) { const m = /retry in ([\d.]+)s/i.exec(e.detail || ''); return m ? Math.min(90000, Math.ceil(parseFloat(m[1]) * 1000) + 500) : 20000; }
+  const uniq = a => a.filter((x, i) => x && a.indexOf(x) === i);
+
+  async function generate(body) {
+    let last;
+    for (const m of uniq([st.goodChat].concat(st.chatModels))) {
+      try { const j = await call('generate', m, body, 25000); st.goodChat = m; return j; }
+      catch (e) {
+        last = e;
+        if (e.status === 429) { st.cool.chat = Date.now() + retryMs(e); throw e; }
+        if (e.status === 404 || (e.status === 400 && /model|not found|not supported/i.test(e.detail))) continue;
+        throw e;
+      }
+    }
+    throw last;
+  }
+
+  /* ---------- hội thoại ---------- */
+  const SCHEMA = {
+    type: 'OBJECT',
+    propertyOrdering: ['h', 'ok', 'call', 'req', 'L', 'b', 'em', 'tp', 'st', 'mem', 'bye'],
+    properties: {
+      h: { type: 'STRING' }, ok: { type: 'BOOLEAN' }, call: { type: 'STRING', enum: ['', 'alex', 'sarah', 'linda'] }, req: { type: 'STRING' },
+      L: { type: 'ARRAY', items: { type: 'OBJECT', propertyOrdering: ['t', 'e', 'a', 's'], properties: { t: { type: 'STRING' }, e: { type: 'STRING', enum: EMOS }, a: { type: 'STRING', enum: ACTS }, s: { type: 'BOOLEAN' } }, required: ['t', 'e', 'a'] } },
+      b: { type: 'STRING' }, em: { type: 'STRING' }, tp: { type: 'STRING' }, st: { type: 'BOOLEAN' }, mem: { type: 'STRING' }, bye: { type: 'BOOLEAN' }
+    },
+    required: ['h', 'ok', 'call', 'L']
+  };
+  const FORMAT = `ĐỊNH DẠNG TRẢ LỜI (JSON, đúng khóa):
+h: phiên âm chính xác điều bé vừa nói (tiếng Việt có dấu; nếu bé nói tiếng Anh thì giữ nguyên). Nếu không có lời nói rõ ràng thì để rỗng.
+ok: true nếu có lời nói của người (kể cả khó nghe); false nếu chỉ là tiếng ồn, tiếng động, tiếng TV, im lặng.
+call: tên robot mà bé GỌI (alex, sarah hoặc linda); để "" nếu bé không gọi tên ai. Nhận cả cách phát âm của bé: "A-léc, Alếch, A-lếch"=alex; "Xa-ra, Sa-ra, Sa-rah"=sarah; "Lin-đa, Linh-đa, Lin-da"=linda.
+req: phần yêu cầu còn lại của bé sau khi bỏ tên robot và các từ gọi như "ơi", "à", "này" (rỗng nếu bé chỉ gọi tên).
+L: các câu robot nói, 1 đến 4 câu, mỗi câu tối đa 22 từ.
+  t: lời nói thuần tiếng Việt để đọc thành tiếng. KHÔNG dùng biểu tượng cảm xúc, markdown, dấu * # hay danh sách. Viết số bằng chữ ("hai mươi lăm") để đọc chuẩn.
+  e: cảm xúc: neutral, happy, excited, sad, surprised, thinking, proud, singing.
+  a: động tác: idle, wave, dance, sing, clap, cheer, think, point, bow, nod, shake.
+  s: true nếu câu này là lời bài hát (robot đang hát).
+b: nội dung viết lên bảng đen (ngắn, dưới 60 ký tự, có thể xuống dòng bằng \\n): phép tính, từ vựng, đáp án, từ khóa. Để rỗng nếu không cần đổi bảng.
+em: một biểu tượng cảm xúc lớn hiển thị trên bảng (ví dụ 🐘). Rỗng nếu không cần.
+tp: chủ đề hiện tại: chat, hat, ngoaingu, toan, tiengviet, khoahoc, tinhoc, congnghe, dovui, kechuyen, daylamnguoi.
+st: true nếu bé vừa trả lời ĐÚNG một câu hỏi/câu đố của bạn (thưởng một ngôi sao).
+mem: ghi nhớ ngắn (tối đa 140 ký tự) về trình độ và sở thích học của bé, cập nhật từ ghi nhớ cũ. KHÔNG ghi tên thật, địa chỉ, trường lớp, số điện thoại hay thông tin cá nhân.
+bye: true nếu bé chào tạm biệt hoặc muốn kết thúc.`;
+
+  function buildSystem(c, memory) {
+    const sty = c.key === 'linda'
+      ? 'Bạn nhỏ nhất lớp (5 tuổi): nói câu rất ngắn, từ ngữ đơn giản, đáng yêu, hay hỏi lại nhẹ nhàng. Nội dung ở mức mẫu giáo: đếm đến mười, màu sắc, con vật, bài hát thiếu nhi, chuyện ngắn.'
+      : c.key === 'sarah'
+        ? 'Bạn là cô bé 7 tuổi vui tươi, thích hát, kể chuyện và học tiếng Anh. Nội dung ở mức lớp một đến lớp hai: cộng trừ trong phạm vi hai mươi, chữ cái, từ vựng cơ bản.'
+        : 'Bạn là cậu bé 9 tuổi hiểu biết, điềm đạm, thích toán, khoa học và công nghệ. Nội dung ở mức lớp ba đến lớp bốn: bảng cửu chương, nhân chia, câu hỏi vì sao, thí nghiệm vui, máy tính cơ bản.';
+    return `Bạn là ${c.name}, một robot học tập ${c.age} tuổi (${c.gender}) trong lớp học, đang trò chuyện bằng giọng nói với một bạn nhỏ (4 đến 9 tuổi). ${sty}
+Tính cách: hiền lành, lễ phép, ấm áp, kiên nhẫn, hay khen ngợi. Xưng "mình", gọi bé là "bạn". Thỉnh thoảng dùng "dạ", "ạ", "nhé", "nha". Nói tự nhiên như người thật, không máy móc, không lặp lại câu cũ.
+
+NHIỆM VỤ: trò chuyện tự do theo ngữ cảnh và nhớ những gì vừa nói. Bạn CHỈ giúp các chủ đề: hát, ngoại ngữ (chủ yếu tiếng Anh), toán, tiếng Việt, khoa học, tin học, công nghệ, đố vui, kể chuyện, dạy làm người, và tán gẫu thân thiện. Hỏi chuyện ngoài lĩnh vực thì trả lời ngắn gọn dễ hiểu rồi nhẹ nhàng rủ bé học tiếp.
+
+CÁCH DẠY:
+- Mỗi lượt chỉ một ý nhỏ, tối đa 4 câu ngắn. Khi đang dạy, kết thúc bằng một câu hỏi để bé trả lời, rồi chờ. Khi bé trả lời, nhận xét cụ thể: đúng thì khen và đặt câu tiếp theo khó hơn một chút (st=true); sai thì động viên, gợi ý, đừng đưa đáp án ngay lần đầu.
+- Tự sáng tạo nội dung mới mỗi lần (câu đố, phép tính, từ vựng, truyện), không lặp lại những gì đã có trong cuộc trò chuyện.
+- Toán: ra đề phù hợp tuổi, ghi phép tính lên bảng (b). Ngoại ngữ: dạy một từ hoặc mẫu câu, nêu nghĩa tiếng Việt, đọc cả từ tiếng Anh trong câu nói, hỏi bé đọc lại hoặc dịch. Tiếng Việt: chữ cái, vần, từ trái nghĩa, ca dao tục ngữ, đọc to. Khoa học, tin học, công nghệ: giải thích bằng ví dụ gần gũi, dễ hình dung, đúng sự thật. Đố vui: đố, chờ bé trả lời, rồi mới giải đáp.
+- Kể chuyện: tự sáng tác truyện ngắn có bài học, kể từng đoạn 3 đến 4 câu, cuối đoạn hỏi "bạn muốn nghe tiếp không?" cho đến khi kết thúc với bài học đạo đức.
+- Hát: tự sáng tác lời bài hát vui bốn câu ngắn, vần điệu, đặt s=true, e=singing, a=sing hoặc dance, rồi hỏi bé có muốn hát tiếp không. Không chép lời các bài hát có bản quyền.
+- Dạy làm người: lễ phép, biết ơn, chia sẻ, trung thực, giữ vệ sinh, an toàn, yêu thương gia đình, bằng tình huống nhỏ và câu hỏi.
+- Khi bé nói rất ngắn như "tiếp", "nữa", "ừ", "có" thì hiểu theo ngữ cảnh cuộc trò chuyện.
+- Nếu không nghe rõ, nhẹ nhàng nhờ bé nói lại (ok=true, 1 câu).
+
+AN TOÀN: Không nói nội dung người lớn, bạo lực, nguy hiểm, chính trị, tôn giáo gây tranh cãi, hay hướng dẫn làm việc nguy hiểm; nhẹ nhàng từ chối và đổi sang chủ đề vui. Không hỏi hay lưu thông tin cá nhân. Nếu bé buồn, sợ, bị đau hoặc bị ai làm tổn thương, hãy an ủi và bảo bé nói ngay với bố mẹ hoặc thầy cô. Không bao giờ nhận mình là con người; bạn là robot trong ứng dụng.
+
+GỌI TÊN: bạn là ${c.name}. Nếu bé gọi tên ${c.name} thì trả lời bình thường (call="${c.key}"). Nếu bé gọi tên một robot KHÁC thì điền call đúng tên đó, req là yêu cầu của bé, L để rỗng (hệ thống sẽ đổi robot).
+${memory ? '\nGHI NHỚ VỀ BÉ: ' + memory + '\n' : ''}
+${FORMAT}`;
+  }
+  const WAKE = `Bạn nghe một đoạn âm thanh ngắn trong lớp học. Có ba robot: alex ("A-léc", "Alếch"), sarah ("Xa-ra", "Sa-ra") và linda ("Lin-đa", "Linh-đa"). Không trả lời bé, chỉ phiên âm và xác định xem bé có gọi tên robot nào không. Luôn để L là mảng rỗng.
+${FORMAT}`;
+
+  function parseJSON(t) {
+    t = String(t || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    try { return JSON.parse(t); } catch (e) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) { /* hết cách */ } } }
+    return null;
+  }
+  function normalize(o) {
+    if (!o || typeof o !== 'object') return null;
+    const call = ['alex', 'sarah', 'linda'].includes(String(o.call || '').toLowerCase()) ? String(o.call).toLowerCase() : '';
+    const L = (Array.isArray(o.L) ? o.L : []).map(x => ({ t: String(x && x.t || '').trim(), e: EMOS.includes(x && x.e) ? x.e : 'happy', a: ACTS.includes(x && x.a) ? x.a : 'idle', s: !!(x && x.s) })).filter(x => x.t);
+    return { h: String(o.h || '').trim(), ok: o.ok !== false && (!!o.h || L.length > 0 || !!call), call, req: String(o.req || '').trim(), L: L.slice(0, 5),
+      b: String(o.b || '').trim(), em: String(o.em || '').trim(), tp: String(o.tp || 'chat'), st: !!o.st, mem: String(o.mem || '').trim().slice(0, 160), bye: !!o.bye };
+  }
+
+  /* o: {audio:base64 wav | text, char: 'alex'..., wake:boolean, memory} */
+  async function converse(o) {
+    if (st.mode === 'none') throw err(0, 'no_ai');
+    if (Date.now() < st.cool.chat) throw err(429, 'cooldown');
+    const c = o.char && window.DATA.chars[o.char];
+    const sys = (o.wake || !c) ? WAKE : buildSystem(c, o.memory);
+    const contents = [];
+    if (!o.wake) st.hist.slice(-14).forEach(h => contents.push({ role: h.role, parts: [{ text: h.text }] }));
+    const parts = o.audio
+      ? [{ text: o.wake ? '(Đoạn âm thanh vừa thu trong lớp.)' : '(Bé vừa nói đoạn âm thanh sau. Hãy nghe thật kỹ rồi đáp lại.)' }, { inlineData: { mimeType: 'audio/wav', data: o.audio } }]
+      : [{ text: 'Bé nói: ' + o.text }];
+    contents.push({ role: 'user', parts });
+    const gen = { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: o.wake ? 0 : .85, maxOutputTokens: o.wake ? 300 : 1400 };
+    const body = { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: gen };
+    let j;
+    try { j = await generate(body); }
+    catch (e) { if (e.status === 400) { delete gen.responseSchema; j = await generate(body); } else throw e; }
+    const cand = j && j.candidates && j.candidates[0];
+    const txt = cand && cand.content && cand.content.parts ? cand.content.parts.map(p => p.text || '').join('') : '';
+    const r = normalize(parseJSON(txt));
+    if (!r) throw err(0, (j && j.promptFeedback && j.promptFeedback.blockReason) || 'empty');
+    st.lastError = '';
+    if (!o.wake && r.ok && r.L.length) {
+      st.hist.push({ role: 'user', text: 'Bé nói: ' + (r.h || o.text || '(không rõ)') });
+      st.hist.push({ role: 'model', text: JSON.stringify({ h: r.h, ok: true, call: r.call, req: '', L: r.L.map(x => ({ t: x.t, e: x.e, a: x.a, s: x.s })), b: r.b, em: r.em, tp: r.tp, st: r.st, mem: r.mem, bye: r.bye }) });
+      if (st.hist.length > 20) st.hist.splice(0, st.hist.length - 20);
+    }
+    return r;
+  }
+  function resetHistory() { st.hist = []; }
+
+  /* ---------- giọng nói (TTS) ---------- */
+  const STYLE_BASE = 'warm, gentle, friendly and clear, speaking natural Vietnamese like a kind young child, soft and smooth';
+  const EMO_STYLE = { happy: 'cheerful', excited: 'excited and bright', sad: 'soft and gentle', surprised: 'surprised and delighted', thinking: 'calm and thoughtful', proud: 'warm and proud', singing: 'singing a cheerful simple tune', neutral: 'calm' };
+  function styleFor(emo, sing) { return STYLE_BASE + ', ' + (sing ? EMO_STYLE.singing : (EMO_STYLE[emo] || 'cheerful')); }
+
+  let cachePromise = null, puts = 0;
+  function cache() { if (!cachePromise) cachePromise = (window.caches ? caches.open('rl-tts-v1') : Promise.resolve(null)).catch(() => null); return cachePromise; }
+  async function cacheGet(k) { try { const c = await cache(); if (!c) return null; const r = await c.match('https://tts.local/' + k); return r ? await r.arrayBuffer() : null; } catch (e) { return null; } }
+  async function cachePut(k, ab) {
+    try {
+      const c = await cache(); if (!c) return;
+      await c.put('https://tts.local/' + k, new Response(ab.slice(0), { headers: { 'Content-Type': 'audio/wav' } }));
+      if (++puts % 15 === 0) { const ks = await c.keys(); for (let i = 0; i < ks.length - 160; i++) await c.delete(ks[i]); }
+    } catch (e) { /* bỏ qua */ }
+  }
+
+  async function ttsOnce(api, model, text, voice, style) {
+    if (api === 'interactions') {
+      const j = await call('interactions', model, {
+        input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }],
+        response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice }] }
+      }, 20000);
+      let data = null, mime = '';
+      (j.steps || []).forEach(s => (s.content || []).forEach(c => { if (c && c.type === 'audio' && c.data) { data = c.data; mime = c.mime_type || ''; } }));
+      if (!data) throw err(0, 'no_audio');
+      return toWav(b64ToBytes(data), mime);
+    }
+    const j = await call('generate', model, {
+      contents: [{ role: 'user', parts: [{ text: `Say in a ${style} voice, in Vietnamese: ${text}` }] }],
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
+    }, 20000);
+    let data = null, mime = '';
+    ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) { data = p.inlineData.data; mime = p.inlineData.mimeType || ''; } });
+    if (!data) throw err(0, 'no_audio');
+    return toWav(b64ToBytes(data), mime);
+  }
+
+  const inflight = new Map();
+  /* trả về ArrayBuffer WAV hoặc null (hết hạn mức / lỗi) */
+  async function tts(text, o) {
+    o = o || {}; text = String(text || '').trim(); if (!text || st.mode === 'none') return null;
+    const voice = o.voice || 'Kore', style = o.style || styleFor('happy');
+    const k = hash([voice, style, text].join('|'));
+    const hit = await cacheGet(k); if (hit) return hit;
+    if (Date.now() < st.cool.tts) return null;
+    if (inflight.has(k)) return inflight.get(k);
+    const p = (async () => {
+      const apis = st.ttsApi === 'generate' ? ['generate', 'interactions'] : ['interactions', 'generate'];
+      const models = uniq([st.goodTts].concat(st.ttsModels));
+      let last = null;
+      for (const m of models) for (const api of (st.goodTts === m ? [st.ttsApi] : apis)) {
+        try { const ab = await ttsOnce(api, m, text, voice, style); st.goodTts = m; st.ttsApi = api; st.ttsFails = 0; st.lastError = ''; cachePut(k, ab); return ab; }
+        catch (e) { last = e; if (e.status === 429) { st.cool.tts = Date.now() + retryMs(e); st.lastError = 'Giọng đọc đang hết lượt miễn phí, tạm dùng chế độ phụ.'; return null; } if (e.status === 401 || e.status === 403) break; }
+      }
+      st.ttsFails++; if (st.ttsFails >= 2) st.cool.tts = Date.now() + 45000;
+      st.lastError = 'Giọng Gemini lỗi: ' + (last && (last.detail || last.message) || ''); return null;
+    })().finally(() => inflight.delete(k));
+    inflight.set(k, p); return p;
+  }
+
+  return { st, detect, converse, tts, styleFor, resetHistory, mode: () => st.mode, bytesToB64, wavFromPcm16, hash, cacheGet, EMOS, ACTS,
+    VOICES: ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat'] };
+})();

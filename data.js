@@ -5,7 +5,7 @@ window.DATA = (function () {
       key: 'alex', name: 'Alex', age: 9, gender: 'nam',
       pitch: 1.22, rate: 1.0, level: 3,
       intro: 'Chào bạn! Mình là Alex, robot 9 tuổi. Mình thích toán và công nghệ lắm. Hôm nay mình cùng học nhé!',
-      hello: ['Alex đây! Bạn cần mình giúp gì nào?', 'Chào bạn, Alex sẵn sàng học cùng bạn rồi!'],
+      hello: ['Alex đây! Bạn cần mình giúp gì nào?', 'Chào bạn, Alex sẵn sàng học cùng bạn rồi!', 'Dạ, Alex đến rồi nè! Hôm nay mình học gì nhỉ?', 'Chào bạn, mình là Alex. Bạn muốn học hay chơi nào?'],
       praise: ['Giỏi quá! Bạn đúng rồi!', 'Chính xác! Bạn thật thông minh!', 'Tuyệt vời! Mình cho bạn một ngôi sao!'],
       oops: ['Chưa đúng rồi, bạn thử lại nhé!', 'Gần đúng rồi, cố lên bạn ơi!'],
       self: 'Mình là Alex, robot nam 9 tuổi. Mình hiền lành và thích giúp bạn học.',
@@ -15,7 +15,7 @@ window.DATA = (function () {
       key: 'sarah', name: 'Sarah', age: 7, gender: 'nữ',
       pitch: 1.55, rate: 1.0, level: 2,
       intro: 'Xin chào! Mình là Sarah, robot 7 tuổi. Mình thích hát, kể chuyện và học tiếng Anh. Mình chơi cùng nhau nhé!',
-      hello: ['Sarah đây ạ! Mình học gì hôm nay nhỉ?', 'Chào bạn, Sarah rất vui được gặp bạn!'],
+      hello: ['Sarah đây ạ! Mình học gì hôm nay nhỉ?', 'Chào bạn, Sarah rất vui được gặp bạn!', 'Dạ, Sarah đến rồi nè! Mình hát hay kể chuyện nhỉ?', 'Chào bạn nha, mình là Sarah. Bạn muốn chơi gì nào?'],
       praise: ['Hoan hô! Bạn giỏi lắm!', 'Đúng rồi, bạn thật tuyệt!', 'Ôi giỏi quá, vỗ tay nào!'],
       oops: ['Chưa đúng đâu, mình thử lại nhé!', 'Không sao đâu, mình cùng nghĩ lại nào!'],
       self: 'Mình là Sarah, robot nữ 7 tuổi. Mình thích hát và kể chuyện cho bạn nghe.',
@@ -26,7 +26,7 @@ window.DATA = (function () {
       pitch: 1.85, rate: 0.95,
       level: 1,
       intro: 'Chào bạn ơi! Mình là Linda, robot 5 tuổi. Mình thích đếm số, học màu sắc và nghe hát. Chơi với Linda nha!',
-      hello: ['Linda đây nè! Mình chơi gì nhỉ?', 'Ôi bạn gọi Linda hả? Linda vui quá!'],
+      hello: ['Linda đây nè! Mình chơi gì nhỉ?', 'Ôi bạn gọi Linda hả? Linda vui quá!', 'Dạ, Linda đến rồi nè! Mình hát nha bạn?', 'Chào bạn ơi, Linda nè! Mình chơi nha!'],
       praise: ['Yeah! Bạn giỏi quá trời luôn!', 'Đúng rồi đó! Linda thích bạn lắm!', 'Hoan hô! Một ngôi sao cho bạn!'],
       oops: ['Ui, chưa đúng rồi. Mình thử lại nha!', 'Hihi, thử lần nữa nào bạn ơi!'],
       self: 'Mình là Linda, robot nữ 5 tuổi. Mình bé nhất lớp nè!',
@@ -251,6 +251,8 @@ window.DATA = (function () {
     { k: ['lam duoc gi', 'giup duoc gi', 'biet lam gi', 'chuc nang'], text: 'Mình biết hát, dạy ngoại ngữ, toán, tiếng Việt, khoa học, tin học, công nghệ, đố vui, kể chuyện và dạy làm người. Bạn chọn một chủ đề nhé!', e: 'excited' }
   ];
 
-  return { chars, modes, songs, stories, riddles, english, alphabet, proverbs, antonyms, spelling,
+  const nudges = ['Bạn còn ở đó không ạ? Mình kể chuyện, hát hoặc đố vui nhé?', 'Mình rủ bạn chơi đố vui nha. Bạn muốn thử không?', 'Bạn muốn học toán, học tiếng Anh hay nghe kể chuyện nào?'];
+  const byes = ['Mình đi nghỉ một chút nhé. Bạn gọi tên mình khi cần nha. Tạm biệt bạn!', 'Hẹn gặp lại bạn nhé! Cần mình thì cứ gọi tên mình nha.'];
+  return { nudges, byes, chars, modes, songs, stories, riddles, english, alphabet, proverbs, antonyms, spelling,
            science, itlessons, techlessons, values, kb, smalltalk };
 })();

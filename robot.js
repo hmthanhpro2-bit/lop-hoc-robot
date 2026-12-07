@@ -161,7 +161,7 @@ window.Robot = (function () {
 
     const S = { smile: .45, open: 0, brow: 0, lift: 0, rb: 0, lidT: .04, lidB: 0, cheek: .4, lx: 0, ly: 0, tilt: 0, nod: 0, sway: 0, bob: 0,
                 aLs: 10, aLe: -8, aRs: -10, aRe: 8, ant: 0, glow: .25, stepL: 0, stepR: 0, sc: 1 };
-    let emotion = 'neutral', action = 'idle', talking = false, listening = false, singing = false;
+    let emotion = 'neutral', action = 'idle', talking = false, listening = false, singing = false, mouthLevel = null;
     let ptr = null; // pointer look
     let t0 = performance.now(), last = t0, raf = 0, alive = true;
     let blinkAt = t0 + 1500, blinkStart = 0;
@@ -225,6 +225,7 @@ window.Robot = (function () {
         T.open = clamp(.1 + syl * .75, 0, 1);
         T.nod += Math.sin(t * 4) * 2.2;
         if (act === 'idle') T.aRs += Math.sin(t * 3.2) * 6;
+        if (mouthLevel != null) T.open = clamp(mouthLevel * 1.35, 0, 1);
       }
 
       // ánh mắt
@@ -303,6 +304,7 @@ window.Robot = (function () {
       setTalking(b) { talking = !!b; },
       setListening(b) { listening = !!b; },
       setSinging(b) { singing = !!b; },
+      setMouth(v) { mouthLevel = (v == null) ? null : clamp(v, 0, 1); },
       look(x, y) { ptr = (x == null) ? null : { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; },
       scale: th.scale,
       destroy() { alive = false; cancelAnimationFrame(raf); }
