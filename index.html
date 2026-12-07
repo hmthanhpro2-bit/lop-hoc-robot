@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#ffb84d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Lớp học Robot">
+  <meta name="description" content="Alex, Sarah, Linda – ba robot trợ lý học tập cho bé. Trò chuyện bằng giọng nói tiếng Việt, chạy online và offline.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <title>Lớp học Robot – Alex, Sarah, Linda</title>
+</head>
+<body>
+<div id="app">
+  <div class="room" aria-hidden="true">
+    <div class="bunting"></div>
+    <div class="win"><div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div></div>
+    <div class="clock"><i class="h"></i><i class="m"></i></div>
+    <div class="shelf"><span class="bk b1"></span><span class="bk b2"></span><span class="bk b3"></span><span class="bk b4"></span><span class="plant">🪴</span></div>
+    <div class="poster p1">ABC</div>
+    <div class="poster p2">123</div>
+    <div class="floor"></div>
+  </div>
+
+  <header id="top">
+    <div class="brand">🏫 Lớp học Robot</div>
+    <nav id="chars" aria-label="Chọn robot"></nav>
+    <div class="right">
+      <span id="net" class="pill">…</span>
+      <span id="stars" class="pill star" title="Sao thưởng">⭐ <b id="starN">0</b></span>
+      <button id="btnSet" class="icon" aria-label="Cài đặt">⚙️</button>
+    </div>
+  </header>
+
+  <main id="mid">
+    <section id="board" aria-live="polite">
+      <div class="board-frame">
+        <div id="boardInner"></div>
+        <div class="tray"></div>
+      </div>
+      <div id="heard"></div>
+    </section>
+    <section id="stage">
+      <div class="rug"></div>
+      <div id="robotWrap"><div id="robot"></div></div>
+    </section>
+  </main>
+
+  <footer id="panel">
+    <div id="quick"></div>
+    <div id="modes" role="list"></div>
+    <form id="form" autocomplete="off">
+      <input id="txt" type="text" placeholder="Nói hoặc gõ: “Alex ơi”, “kể chuyện”, “3 cộng 5”…" enterkeyhint="send" aria-label="Nhập câu hỏi">
+      <button id="mic" type="button" class="mic" aria-label="Bật micro để nói chuyện"><span>🎤</span></button>
+      <button id="send" type="submit" class="send" aria-label="Gửi">➤</button>
+    </form>
+    <div id="toast" role="status"></div>
+  </footer>
+
+  <div id="start" class="overlay">
+    <div class="card">
+      <h1>Lớp học Robot</h1>
+      <p class="sub">Chạm vào bạn robot muốn học cùng. Sau đó hãy gọi tên: <b>“Alex ơi”</b>, <b>“Sarah ơi”</b>, <b>“Linda ơi”</b>.</p>
+      <div id="pick"></div>
+      <p class="hint">🎤 Cho phép micro để trò chuyện bằng tiếng Việt · 📴 Hoạt động cả khi không có mạng</p>
+    </div>
+  </div>
+
+  <div id="settings" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Cài đặt">
+    <div class="card set">
+      <h2>⚙️ Cài đặt</h2>
+      <label class="row"><span>Dùng AI khi có mạng</span><input type="checkbox" id="sAI"></label>
+      <label class="col"><span>Nhà cung cấp AI (gói miễn phí)</span>
+        <select id="sProv">
+          <option value="pollinations">Pollinations – không cần khóa</option>
+          <option value="gemini">Google Gemini – dán khóa API miễn phí</option>
+          <option value="custom">Tùy chọn (OpenAI tương thích: Groq, OpenRouter, Cerebras…)</option>
+        </select></label>
+      <label class="col" id="wKey"><span>Khóa API</span><input type="password" id="sKey" placeholder="Dán khóa API vào đây" autocomplete="off"></label>
+      <label class="col" id="wUrl"><span>Địa chỉ API (chat/completions)</span><input type="text" id="sUrl" placeholder="https://api.groq.com/openai/v1/chat/completions"></label>
+      <label class="col" id="wModel"><span>Tên mô hình (để trống = mặc định)</span><input type="text" id="sModel" placeholder="gemini-flash-latest"></label>
+      <label class="col"><span>Giọng đọc</span><select id="sVoice"></select></label>
+      <label class="col"><span>Tốc độ nói: <b id="sRateV">1.0</b></span><input type="range" id="sRate" min="0.7" max="1.3" step="0.05" value="1"></label>
+      <label class="row"><span>Tự bật micro khi bắt đầu</span><input type="checkbox" id="sAutoMic"></label>
+      <div class="row btns">
+        <button id="btnInstall" class="btn hidden">📲 Cài app lên máy</button>
+        <button id="btnTest" class="btn">🔊 Nghe thử</button>
+        <button id="btnClose" class="btn primary">Xong</button>
+      </div>
+      <p class="tiny" id="iosHint"></p>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="robot.js"></script>
+<script src="speech.js"></script>
+<script src="brain.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
