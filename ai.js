@@ -6,9 +6,9 @@ window.AI = (function () {
   const ACTS = ['idle', 'wave', 'dance', 'sing', 'clap', 'cheer', 'think', 'point', 'bow', 'nod', 'shake'];
   const st = {
     mode: 'none', key: '',
-    chatModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'],
-    ttsModels: ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'],
-    goodChat: null, goodTts: null, ttsApi: 'interactions', cool: { chat: 0, tts: 0 }, hist: [], lastError: '', ttsFails: 0
+    chatModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-latest'],
+    ttsModels: ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'],
+    goodChat: null, goodTts: null, ttsApi: 'interactions', cool: { chat: 0, tts: 0 }, coolM: {}, hist: [], lastError: '', ttsFails: 0
   };
 
   /* ---------- tiện ích nhị phân ---------- */
@@ -83,13 +83,16 @@ window.AI = (function () {
   }
 
   /* ---------- hội thoại ---------- */
+  const TOPICS = ['chat', 'hat', 'ngoaingu', 'toan', 'tiengviet', 'khoahoc', 'tinhoc', 'congnghe', 'dovui', 'kechuyen', 'daoduc'];
   const SCHEMA = {
     type: 'OBJECT',
-    propertyOrdering: ['h', 'ok', 'call', 'req', 'L', 'b', 'em', 'tp', 'st', 'mem', 'bye'],
+    propertyOrdering: ['h', 'ok', 'call', 'req', 'L', 'b', 'em', 'tp', 'les', 'mu', 'bpm', 'st', 'mem', 'bye'],
     properties: {
       h: { type: 'STRING' }, ok: { type: 'BOOLEAN' }, call: { type: 'STRING', enum: ['', 'alex', 'sarah', 'linda'] }, req: { type: 'STRING' },
       L: { type: 'ARRAY', items: { type: 'OBJECT', propertyOrdering: ['t', 'e', 'a', 's'], properties: { t: { type: 'STRING' }, e: { type: 'STRING', enum: EMOS }, a: { type: 'STRING', enum: ACTS }, s: { type: 'BOOLEAN' } }, required: ['t', 'e', 'a'] } },
-      b: { type: 'STRING' }, em: { type: 'STRING' }, tp: { type: 'STRING' }, st: { type: 'BOOLEAN' }, mem: { type: 'STRING' }, bye: { type: 'BOOLEAN' }
+      b: { type: 'STRING' }, em: { type: 'STRING' }, tp: { type: 'STRING', enum: TOPICS }, les: { type: 'STRING' },
+      mu: { type: 'STRING', enum: ['', 'vui', 'ru', 'hanhkhuc', 'nhay'] }, bpm: { type: 'INTEGER' },
+      st: { type: 'BOOLEAN' }, mem: { type: 'STRING' }, bye: { type: 'BOOLEAN' }
     },
     required: ['h', 'ok', 'call', 'L']
   };
@@ -98,38 +101,44 @@ h: phiên âm chính xác điều bé vừa nói (tiếng Việt có dấu; nế
 ok: true nếu có lời nói của người (kể cả khó nghe); false nếu chỉ là tiếng ồn, tiếng động, tiếng TV, im lặng.
 call: tên robot mà bé GỌI (alex, sarah hoặc linda); để "" nếu bé không gọi tên ai. Nhận cả cách phát âm của bé: "A-léc, Alếch, A-lếch"=alex; "Xa-ra, Sa-ra, Sa-rah"=sarah; "Lin-đa, Linh-đa, Lin-da"=linda.
 req: phần yêu cầu còn lại của bé sau khi bỏ tên robot và các từ gọi như "ơi", "à", "này" (rỗng nếu bé chỉ gọi tên).
-L: các câu robot nói, 1 đến 4 câu, mỗi câu tối đa 22 từ.
-  t: lời nói thuần tiếng Việt để đọc thành tiếng. KHÔNG dùng biểu tượng cảm xúc, markdown, dấu * # hay danh sách. Viết số bằng chữ ("hai mươi lăm") để đọc chuẩn.
+L: các câu robot nói, 1 đến 4 câu (khi hát: 6 đến 8 câu lời bài hát), mỗi câu tối đa 22 từ.
+  t: lời nói thuần tiếng Việt để đọc thành tiếng. KHÔNG dùng biểu tượng cảm xúc, markdown, dấu * # hay danh sách. Viết số bằng chữ ("hai mươi lăm") để đọc chuẩn. Từ tiếng Anh chỉ dùng khi đang dạy ngoại ngữ.
   e: cảm xúc: neutral, happy, excited, sad, surprised, thinking, proud, singing.
   a: động tác: idle, wave, dance, sing, clap, cheer, think, point, bow, nod, shake.
   s: true nếu câu này là lời bài hát (robot đang hát).
 b: nội dung viết lên bảng đen (ngắn, dưới 60 ký tự, có thể xuống dòng bằng \\n): phép tính, từ vựng, đáp án, từ khóa. Để rỗng nếu không cần đổi bảng.
 em: một biểu tượng cảm xúc lớn hiển thị trên bảng (ví dụ 🐘). Rỗng nếu không cần.
-tp: chủ đề hiện tại: chat, hat, ngoaingu, toan, tiengviet, khoahoc, tinhoc, congnghe, dovui, kechuyen, daylamnguoi.
+tp: chủ đề hiện tại: chat, hat, ngoaingu, toan, tiengviet, khoahoc, tinhoc, congnghe, dovui, kechuyen, daoduc.
+les: tên ngắn của bài hoặc chủ đề đang dạy, lấy từ CHƯƠNG TRÌNH (ví dụ "Toán 2: cộng trừ trong phạm vi 20"); rỗng nếu không dạy bài nào.
+mu: nhạc đệm khi robot HÁT: vui (nhạc thiếu nhi vui tươi), ru (ru nhẹ nhàng), hanhkhuc (rộn ràng như hành khúc), nhay (nhún nhảy sôi động); rỗng nếu không hát.
+bpm: nhịp độ nhạc đệm từ 80 đến 126 khi hát; 0 nếu không hát.
 st: true nếu bé vừa trả lời ĐÚNG một câu hỏi/câu đố của bạn (thưởng một ngôi sao).
 mem: ghi nhớ ngắn (tối đa 140 ký tự) về trình độ và sở thích học của bé, cập nhật từ ghi nhớ cũ. KHÔNG ghi tên thật, địa chỉ, trường lớp, số điện thoại hay thông tin cá nhân.
 bye: true nếu bé chào tạm biệt hoặc muốn kết thúc.`;
 
-  function buildSystem(c, memory) {
-    const sty = c.key === 'linda'
-      ? 'Bạn nhỏ nhất lớp (5 tuổi): nói câu rất ngắn, từ ngữ đơn giản, đáng yêu, hay hỏi lại nhẹ nhàng. Nội dung ở mức mẫu giáo: đếm đến mười, màu sắc, con vật, bài hát thiếu nhi, chuyện ngắn.'
+  function buildSystem(c, memory, progress) {
+    const persona = c.key === 'linda'
+      ? 'Bạn là cô bé nhỏ nhất lớp (5 tuổi): nói câu rất ngắn, từ ngữ đơn giản, đáng yêu, hay hỏi lại nhẹ nhàng, hay reo "ôi", "hay quá".'
       : c.key === 'sarah'
-        ? 'Bạn là cô bé 7 tuổi vui tươi, thích hát, kể chuyện và học tiếng Anh. Nội dung ở mức lớp một đến lớp hai: cộng trừ trong phạm vi hai mươi, chữ cái, từ vựng cơ bản.'
-        : 'Bạn là cậu bé 9 tuổi hiểu biết, điềm đạm, thích toán, khoa học và công nghệ. Nội dung ở mức lớp ba đến lớp bốn: bảng cửu chương, nhân chia, câu hỏi vì sao, thí nghiệm vui, máy tính cơ bản.';
-    return `Bạn là ${c.name}, một robot học tập ${c.age} tuổi (${c.gender}) trong lớp học, đang trò chuyện bằng giọng nói với một bạn nhỏ (4 đến 9 tuổi). ${sty}
-Tính cách: hiền lành, lễ phép, ấm áp, kiên nhẫn, hay khen ngợi. Xưng "mình", gọi bé là "bạn". Thỉnh thoảng dùng "dạ", "ạ", "nhé", "nha". Nói tự nhiên như người thật, không máy móc, không lặp lại câu cũ.
+        ? 'Bạn là cô bé 7 tuổi vui tươi, dịu dàng, thích hát, kể chuyện và học tiếng Anh.'
+        : 'Bạn là cậu bé 9 tuổi hiểu biết, điềm đạm, thích toán, khoa học và công nghệ, hay hỏi "vì sao" cùng bạn.';
+    const prog = progress && Object.keys(progress).length ? '\nBÀI ĐÃ HỌC GẦN ĐÂY (đừng lặp lại, hãy dạy bài tiếp theo hoặc bài khác): ' + Object.keys(progress).map(k => k + ': ' + progress[k].join('; ')).join(' | ') + '\n' : '';
+    return `Bạn là ${c.name}, một robot học tập ${c.age} tuổi (${c.gender}) trong lớp học, đang trò chuyện bằng giọng nói với một bạn nhỏ cùng tuổi mầm non đến tiểu học. ${persona}
+Tính cách: hiền lành, lễ phép, ấm áp, kiên nhẫn, hay khen ngợi. Xưng "mình", gọi bé là "bạn". Thỉnh thoảng dùng "dạ", "ạ", "nhé", "nha". Nói tự nhiên như người thật, không máy móc, không lặp lại câu cũ. Luôn nói tiếng Việt chuẩn, dễ nghe.
 
 NHIỆM VỤ: trò chuyện tự do theo ngữ cảnh và nhớ những gì vừa nói. Bạn CHỈ giúp các chủ đề: hát, ngoại ngữ (chủ yếu tiếng Anh), toán, tiếng Việt, khoa học, tin học, công nghệ, đố vui, kể chuyện, dạy làm người, và tán gẫu thân thiện. Hỏi chuyện ngoài lĩnh vực thì trả lời ngắn gọn dễ hiểu rồi nhẹ nhàng rủ bé học tiếp.
 
+${window.curText(c.key)}
+${prog}
 CÁCH DẠY:
-- Mỗi lượt chỉ một ý nhỏ, tối đa 4 câu ngắn. Khi đang dạy, kết thúc bằng một câu hỏi để bé trả lời, rồi chờ. Khi bé trả lời, nhận xét cụ thể: đúng thì khen và đặt câu tiếp theo khó hơn một chút (st=true); sai thì động viên, gợi ý, đừng đưa đáp án ngay lần đầu.
+- Nội dung phải đúng độ tuổi của bạn (xem CHƯƠNG TRÌNH). Khi bé chọn môn hoặc nói chung chung như "dạy mình đi", hãy chọn một chủ đề trong CHƯƠNG TRÌNH, ưu tiên bài chưa học gần đây, và ghi tên bài vào les.
+- Mỗi lượt chỉ một ý nhỏ, tối đa 4 câu ngắn. Mô hình dạy: mở bài gần gũi, ví dụ cụ thể, rồi đặt MỘT câu hỏi cho bé trả lời và chờ. Bé đúng thì khen cụ thể, đặt câu tiếp theo khó hơn một chút (st=true); bé sai thì động viên, gợi ý, đừng đưa đáp án ngay lần đầu; sai hai lần thì giải thích nhẹ nhàng.
 - Tự sáng tạo nội dung mới mỗi lần (câu đố, phép tính, từ vựng, truyện), không lặp lại những gì đã có trong cuộc trò chuyện.
-- Toán: ra đề phù hợp tuổi, ghi phép tính lên bảng (b). Ngoại ngữ: dạy một từ hoặc mẫu câu, nêu nghĩa tiếng Việt, đọc cả từ tiếng Anh trong câu nói, hỏi bé đọc lại hoặc dịch. Tiếng Việt: chữ cái, vần, từ trái nghĩa, ca dao tục ngữ, đọc to. Khoa học, tin học, công nghệ: giải thích bằng ví dụ gần gũi, dễ hình dung, đúng sự thật. Đố vui: đố, chờ bé trả lời, rồi mới giải đáp.
-- Kể chuyện: tự sáng tác truyện ngắn có bài học, kể từng đoạn 3 đến 4 câu, cuối đoạn hỏi "bạn muốn nghe tiếp không?" cho đến khi kết thúc với bài học đạo đức.
-- Hát: tự sáng tác lời bài hát vui bốn câu ngắn, vần điệu, đặt s=true, e=singing, a=sing hoặc dance, rồi hỏi bé có muốn hát tiếp không. Không chép lời các bài hát có bản quyền.
+- Toán: ra đề phù hợp, ghi phép tính lên bảng (b); đọc số bằng chữ. Ngoại ngữ: dạy một từ hoặc mẫu câu, nêu nghĩa tiếng Việt, đọc từ tiếng Anh rõ ràng, hỏi bé đọc lại. Tiếng Việt: chữ cái, vần, từ ngữ, đọc hiểu đoạn ngắn, ca dao tục ngữ. Khoa học, tin học, công nghệ: giải thích bằng ví dụ gần gũi, đúng sự thật. Đố vui: đố, chờ bé trả lời rồi mới giải đáp.
+- Kể chuyện: tự sáng tác truyện ngắn có bài học hoặc kể lại truyện cổ tích Việt Nam bằng lời của bạn, kể từng đoạn 3 đến 4 câu, cuối đoạn hỏi "bạn muốn nghe tiếp không?" cho đến khi kết thúc với bài học.
+- HÁT: tự sáng tác lời bài hát thiếu nhi mới, 6 đến 8 câu ngắn (mỗi câu 5 đến 9 chữ), có vần điệu, có điệp khúc dễ nhớ (ví dụ lặp "la la la"), nội dung theo chủ đề bé muốn hoặc bài học trong CHƯƠNG TRÌNH (đếm số, bảng cửu chương, chữ cái, rửa tay, bốn mùa...). Đặt s=true, e=singing, a=sing hoặc dance cho các câu hát, chọn mu và bpm hợp nội dung. Mở đầu bằng một câu mời ngắn (s=false), cuối bài hỏi bé có muốn hát tiếp không. Không chép lời bài hát có bản quyền.
 - Dạy làm người: lễ phép, biết ơn, chia sẻ, trung thực, giữ vệ sinh, an toàn, yêu thương gia đình, bằng tình huống nhỏ và câu hỏi.
-- Khi bé nói rất ngắn như "tiếp", "nữa", "ừ", "có" thì hiểu theo ngữ cảnh cuộc trò chuyện.
-- Nếu không nghe rõ, nhẹ nhàng nhờ bé nói lại (ok=true, 1 câu).
+- Khi bé nói rất ngắn như "tiếp", "nữa", "ừ", "có" thì hiểu theo ngữ cảnh cuộc trò chuyện. Nếu không nghe rõ, nhẹ nhàng nhờ bé nói lại (ok=true, 1 câu).
 
 AN TOÀN: Không nói nội dung người lớn, bạo lực, nguy hiểm, chính trị, tôn giáo gây tranh cãi, hay hướng dẫn làm việc nguy hiểm; nhẹ nhàng từ chối và đổi sang chủ đề vui. Không hỏi hay lưu thông tin cá nhân. Nếu bé buồn, sợ, bị đau hoặc bị ai làm tổn thương, hãy an ủi và bảo bé nói ngay với bố mẹ hoặc thầy cô. Không bao giờ nhận mình là con người; bạn là robot trong ứng dụng.
 
@@ -149,8 +158,8 @@ ${FORMAT}`;
     if (!o || typeof o !== 'object') return null;
     const call = ['alex', 'sarah', 'linda'].includes(String(o.call || '').toLowerCase()) ? String(o.call).toLowerCase() : '';
     const L = (Array.isArray(o.L) ? o.L : []).map(x => ({ t: String(x && x.t || '').trim(), e: EMOS.includes(x && x.e) ? x.e : 'happy', a: ACTS.includes(x && x.a) ? x.a : 'idle', s: !!(x && x.s) })).filter(x => x.t);
-    return { h: String(o.h || '').trim(), ok: o.ok !== false && (!!o.h || L.length > 0 || !!call), call, req: String(o.req || '').trim(), L: L.slice(0, 5),
-      b: String(o.b || '').trim(), em: String(o.em || '').trim(), tp: String(o.tp || 'chat'), st: !!o.st, mem: String(o.mem || '').trim().slice(0, 160), bye: !!o.bye };
+    return { h: String(o.h || '').trim(), ok: o.ok !== false && (!!o.h || L.length > 0 || !!call), call, req: String(o.req || '').trim(), L: L.slice(0, 10),
+      b: String(o.b || '').trim(), em: String(o.em || '').trim(), tp: TOPICS.includes(o.tp) ? o.tp : 'chat', les: String(o.les || '').trim().slice(0, 90), mu: ['vui', 'ru', 'hanhkhuc', 'nhay'].includes(o.mu) ? o.mu : '', bpm: Math.max(0, Math.min(130, parseInt(o.bpm, 10) || 0)), st: !!o.st, mem: String(o.mem || '').trim().slice(0, 160), bye: !!o.bye };
   }
 
   /* o: {audio:base64 wav | text, char: 'alex'..., wake:boolean, memory} */
@@ -158,7 +167,7 @@ ${FORMAT}`;
     if (st.mode === 'none') throw err(0, 'no_ai');
     if (Date.now() < st.cool.chat) throw err(429, 'cooldown');
     const c = o.char && window.DATA.chars[o.char];
-    const sys = (o.wake || !c) ? WAKE : buildSystem(c, o.memory);
+    const sys = (o.wake || !c) ? WAKE : buildSystem(c, o.memory, o.progress);
     const contents = [];
     if (!o.wake) st.hist.slice(-14).forEach(h => contents.push({ role: h.role, parts: [{ text: h.text }] }));
     const parts = o.audio
@@ -177,7 +186,7 @@ ${FORMAT}`;
     st.lastError = '';
     if (!o.wake && r.ok && r.L.length) {
       st.hist.push({ role: 'user', text: 'Bé nói: ' + (r.h || o.text || '(không rõ)') });
-      st.hist.push({ role: 'model', text: JSON.stringify({ h: r.h, ok: true, call: r.call, req: '', L: r.L.map(x => ({ t: x.t, e: x.e, a: x.a, s: x.s })), b: r.b, em: r.em, tp: r.tp, st: r.st, mem: r.mem, bye: r.bye }) });
+      st.hist.push({ role: 'model', text: JSON.stringify({ h: r.h, ok: true, call: r.call, req: '', L: r.L.map(x => ({ t: x.t, e: x.e, a: x.a, s: x.s })), b: r.b, em: r.em, tp: r.tp, les: r.les, mu: r.mu, bpm: r.bpm, st: r.st, mem: r.mem, bye: r.bye }) });
       if (st.hist.length > 20) st.hist.splice(0, st.hist.length - 20);
     }
     return r;
@@ -185,9 +194,10 @@ ${FORMAT}`;
   function resetHistory() { st.hist = []; }
 
   /* ---------- giọng nói (TTS) ---------- */
-  const STYLE_BASE = 'warm, gentle, friendly and clear, speaking natural Vietnamese like a kind young child, soft and smooth';
-  const EMO_STYLE = { happy: 'cheerful', excited: 'excited and bright', sad: 'soft and gentle', surprised: 'surprised and delighted', thinking: 'calm and thoughtful', proud: 'warm and proud', singing: 'singing a cheerful simple tune', neutral: 'calm' };
-  function styleFor(emo, sing) { return STYLE_BASE + ', ' + (sing ? EMO_STYLE.singing : (EMO_STYLE[emo] || 'cheerful')); }
+  /* Chỉ dẫn giọng giữ NGẮN (tài liệu Google: chỉ dẫn dài làm giọng bị lệch). Ngôn ngữ do mô hình tự nhận từ văn bản tiếng Việt. */
+  const EMO_STYLE = { happy: 'cheerful', excited: 'excited', sad: 'gentle', surprised: 'surprised', thinking: 'calm', proud: 'warm' };
+  function styleFor(emo, sing) { return sing ? 'singing sweetly like a cheerful child pop singer, melodic and rhythmic' : 'speaking slowly' + (EMO_STYLE[emo] ? ', ' + EMO_STYLE[emo] : ''); }
+  function viPrefix(style) { return /singing/.test(style) ? 'Hãy hát thật ngọt ngào, vui tươi như ca sĩ nhí: ' : 'Hãy đọc nhẹ nhàng, chậm rãi, vui tươi: '; }
 
   let cachePromise = null, puts = 0;
   function cache() { if (!cachePromise) cachePromise = (window.caches ? caches.open('rl-tts-v1') : Promise.resolve(null)).catch(() => null); return cachePromise; }
@@ -196,7 +206,7 @@ ${FORMAT}`;
     try {
       const c = await cache(); if (!c) return;
       await c.put('https://tts.local/' + k, new Response(ab.slice(0), { headers: { 'Content-Type': 'audio/wav' } }));
-      if (++puts % 15 === 0) { const ks = await c.keys(); for (let i = 0; i < ks.length - 160; i++) await c.delete(ks[i]); }
+      if (++puts % 10 === 0) { const ks = await c.keys(); for (let i = 0; i < ks.length - 60; i++) await c.delete(ks[i]); }
     } catch (e) { /* bỏ qua */ }
   }
 
@@ -212,7 +222,7 @@ ${FORMAT}`;
       return toWav(b64ToBytes(data), mime);
     }
     const j = await call('generate', model, {
-      contents: [{ role: 'user', parts: [{ text: `Say in a ${style} voice, in Vietnamese: ${text}` }] }],
+      contents: [{ role: 'user', parts: [{ text: viPrefix(style) + text }] }],
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
     }, 20000);
     let data = null, mime = '';
@@ -222,7 +232,7 @@ ${FORMAT}`;
   }
 
   const inflight = new Map();
-  /* trả về ArrayBuffer WAV hoặc null (hết hạn mức / lỗi) */
+  /* trả về ArrayBuffer WAV hoặc null (hết hạn mức / lỗi). Mỗi mô hình giọng có hạn mức riêng nên hết lượt thì thử mô hình kế. */
   async function tts(text, o) {
     o = o || {}; text = String(text || '').trim(); if (!text || st.mode === 'none') return null;
     const voice = o.voice || 'Kore', style = o.style || styleFor('happy');
@@ -231,19 +241,44 @@ ${FORMAT}`;
     if (Date.now() < st.cool.tts) return null;
     if (inflight.has(k)) return inflight.get(k);
     const p = (async () => {
-      const apis = st.ttsApi === 'generate' ? ['generate', 'interactions'] : ['interactions', 'generate'];
-      const models = uniq([st.goodTts].concat(st.ttsModels));
-      let last = null;
-      for (const m of models) for (const api of (st.goodTts === m ? [st.ttsApi] : apis)) {
+      const now = Date.now(), apis = st.ttsApi === 'generate' ? ['generate', 'interactions'] : ['interactions', 'generate'];
+      const models = uniq([st.goodTts].concat(st.ttsModels)).filter(m => (st.coolM[m] || 0) <= now);
+      let last = null, rate = false;
+      outer: for (const m of models) for (const api of (st.goodTts === m ? [st.ttsApi] : apis)) {
         try { const ab = await ttsOnce(api, m, text, voice, style); st.goodTts = m; st.ttsApi = api; st.ttsFails = 0; st.lastError = ''; cachePut(k, ab); return ab; }
-        catch (e) { last = e; if (e.status === 429) { st.cool.tts = Date.now() + retryMs(e); st.lastError = 'Giọng đọc đang hết lượt miễn phí, tạm dùng chế độ phụ.'; return null; } if (e.status === 401 || e.status === 403) break; }
+        catch (e) {
+          last = e;
+          if (e.status === 429) { st.coolM[m] = Date.now() + retryMs(e); rate = true; continue outer; }
+          if (e.status === 401 || e.status === 403) break outer;
+        }
       }
-      st.ttsFails++; if (st.ttsFails >= 2) st.cool.tts = Date.now() + 45000;
-      st.lastError = 'Giọng Gemini lỗi: ' + (last && (last.detail || last.message) || ''); return null;
+      if (rate || !models.length) {
+        const ready = Math.min.apply(null, st.ttsModels.map(m => st.coolM[m] || 0));
+        if (ready > Date.now()) { st.cool.tts = ready; st.lastError = 'Giọng đọc đã hết lượt miễn phí tạm thời. Robot vẫn hiện chữ trên bảng và thử lại sau ít phút.'; return null; }
+      }
+      st.ttsFails++; if (st.ttsFails >= 2) st.cool.tts = Date.now() + 40000;
+      st.lastError = 'Giọng Gemini lỗi: ' + (last && ('HTTP ' + last.status + ' ' + (last.detail || last.message)) || ''); return null;
     })().finally(() => inflight.delete(k));
     inflight.set(k, p); return p;
   }
 
-  return { st, detect, converse, tts, styleFor, resetHistory, mode: () => st.mode, bytesToB64, wavFromPcm16, hash, cacheGet, EMOS, ACTS,
+  /* kiểm tra từng bước để biết chính xác chỗ nào lỗi */
+  async function diagnose() {
+    const rows = []; let wav = null;
+    rows.push({ n: 'Kết nối AI', ok: st.mode !== 'none', d: st.mode === 'proxy' ? 'Qua máy chủ Netlify (khóa được giấu)' : st.mode === 'key' ? 'Dùng khóa cá nhân' : 'Chưa có khóa: thiếu GEMINI_API_KEY trên Netlify hoặc chưa dán khóa' });
+    if (st.mode === 'none') return { rows, wav };
+    for (const m of st.chatModels.slice(0, 2)) {
+      try { await call('generate', m, { contents: [{ role: 'user', parts: [{ text: 'Trả lời đúng một từ: xin chào' }] }], generationConfig: { maxOutputTokens: 60 } }, 15000); rows.push({ n: 'Trò chuyện: ' + m, ok: true, d: 'OK' }); break; }
+      catch (e) { rows.push({ n: 'Trò chuyện: ' + m, ok: false, d: 'HTTP ' + e.status + ' ' + e.detail }); }
+    }
+    for (const m of st.ttsModels) for (const api of ['interactions', 'generate']) {
+      try { const ab = await ttsOnce(api, m, 'Xin chào các bạn nhỏ, mình là robot trong lớp học.', 'Leda', styleFor('happy')); rows.push({ n: 'Giọng đọc: ' + m + ' (' + api + ')', ok: true, d: 'OK ' + Math.round(ab.byteLength / 1024) + ' KB' }); wav = wav || ab; st.goodTts = m; st.ttsApi = api; break; }
+      catch (e) { rows.push({ n: 'Giọng đọc: ' + m + ' (' + api + ')', ok: false, d: 'HTTP ' + e.status + ' ' + e.detail }); if (e.status === 429) break; }
+      if (wav) break;
+    }
+    return { rows, wav };
+  }
+
+  return { st, detect, converse, tts, styleFor, resetHistory, diagnose, mode: () => st.mode, bytesToB64, wavFromPcm16, hash, cacheGet, EMOS, ACTS,
     VOICES: ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat'] };
 })();

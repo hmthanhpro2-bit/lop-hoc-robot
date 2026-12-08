@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Lớp học Robot">
-  <meta name="description" content="Alex, Sarah, Linda – ba robot trợ lý học tập cho bé. Gọi tên là robot xuất hiện, trò chuyện bằng giọng nói tiếng Việt.">
+  <meta name="description" content="Alex, Sarah, Linda – ba robot trợ lý học tập cho bé. Gọi tên là robot xuất hiện, trò chuyện bằng giọng nói tiếng Việt (cần Internet).">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -85,22 +85,28 @@
     <div class="card set">
       <h2>⚙️ Cài đặt</h2>
       <div class="status" id="aiStatus"></div>
-      <label class="row"><span>Dùng AI Google Gemini</span><input type="checkbox" id="sAI"></label>
+      <p class="tiny">Ứng dụng chỉ chạy khi có Internet.</p>
+      
       <label class="col"><span>Khóa Google API cá nhân (không bắt buộc nếu máy chủ đã có khóa)</span>
         <input type="password" id="sKey" placeholder="Dán khóa từ aistudio.google.com/apikey" autocomplete="off"></label>
       <label class="col"><span>Mô hình trò chuyện</span><input type="text" id="sChat" placeholder="gemini-3.5-flash-lite"></label>
       <label class="col"><span>Mô hình giọng nói</span><input type="text" id="sTts" placeholder="gemini-3.8-flash-lite-tts"></label>
-      <div class="col"><span>Giọng của từng robot</span>
+      <div class="col"><span>Giọng của từng robot (bấm ▶ để nghe thử; kéo “độ cao giọng” lên để giống bé hơn)</span>
         <div class="vrow"><b>Alex</b><select id="vAlex"></select><button type="button" class="btn sm" data-t="alex">▶</button></div>
+        <div class="vrow sub"><span>Độ cao giọng</span><input type="range" id="pAlex" min="0.9" max="1.4" step="0.01"><em id="pAlexV">1.00</em></div>
         <div class="vrow"><b>Sarah</b><select id="vSarah"></select><button type="button" class="btn sm" data-t="sarah">▶</button></div>
+        <div class="vrow sub"><span>Độ cao giọng</span><input type="range" id="pSarah" min="0.9" max="1.4" step="0.01"><em id="pSarahV">1.00</em></div>
         <div class="vrow"><b>Linda</b><select id="vLinda"></select><button type="button" class="btn sm" data-t="linda">▶</button></div>
+        <div class="vrow sub"><span>Độ cao giọng</span><input type="range" id="pLinda" min="0.9" max="1.4" step="0.01"><em id="pLindaV">1.00</em></div>
       </div>
       <label class="col"><span>Độ nhạy micro: <b id="sSensV">1.0</b> (tăng nếu bé nói nhỏ, giảm nếu phòng ồn)</span><input type="range" id="sSens" min="0.5" max="2.5" step="0.1" value="1"></label>
       <label class="row"><span>Robot tự đi nghỉ khi bé im lặng lâu</span><input type="checkbox" id="sSleep"></label>
       <div class="row btns">
+        <button id="btnDiag" class="btn">🩺 Kiểm tra AI và giọng</button>
         <button id="btnInstall" class="btn hidden">📲 Cài app lên máy</button>
         <button id="btnClose" class="btn primary">Xong</button>
       </div>
+      <pre id="diag" class="diag hidden"></pre>
       <p class="tiny" id="iosHint"></p>
       <p class="tiny">🔒 Lời nói của bé được gửi tới Google để nhận diện và trả lời. Khóa API cá nhân chỉ lưu trên thiết bị này. Không nói thông tin riêng tư (tên đầy đủ, địa chỉ, số điện thoại).</p>
     </div>
@@ -108,11 +114,11 @@
 </div>
 
 <script src="data.js"></script>
+<script src="curriculum.js"></script>
 <script src="robot.js"></script>
-<script src="speech.js"></script>
-<script src="brain.js"></script>
 <script src="ai.js"></script>
 <script src="voice.js"></script>
+<script src="music.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

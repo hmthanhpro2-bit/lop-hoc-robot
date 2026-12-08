@@ -186,3 +186,6 @@ body.kb #chars{display:flex}
 #bench .seat{pointer-events:auto;cursor:pointer}
 @media (min-aspect-ratio: 11/10){ #bench{left:auto;right:0;width:56%;bottom:6%} }
 @media (prefers-reduced-motion:reduce){ #bench .seat,#bench .seat::after,#orb{animation:none} }
+.vrow.sub{margin-top:2px;font-weight:700;font-size:12.5px}
+.vrow.sub span{width:92px;flex:0 0 auto}.vrow.sub input{flex:1;min-width:0}.vrow.sub em{width:38px;text-align:right;font-style:normal}
+.diag{white-space:pre-wrap;background:#2b2118;color:#ffe9c2;border-radius:12px;padding:10px 12px;font:600 12px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:34vh;overflow:auto;margin:8px 0}
