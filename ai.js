@@ -71,7 +71,7 @@ window.AI = (function () {
   async function generate(body) {
     let last;
     for (const m of uniq([st.goodChat].concat(st.chatModels))) {
-      try { const j = await call('generate', m, body, 25000); st.goodChat = m; return j; }
+      try { const j = await call('generate', m, body, 11000); st.goodChat = m; return j; }
       catch (e) {
         last = e;
         if (e.status === 429) { st.cool.chat = Date.now() + retryMs(e); throw e; }

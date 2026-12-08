@@ -14,3 +14,9 @@ CÀI KHÓA (Netlify)
 4. Mở app -> ⚙️ -> "Kiểm tra AI và giọng" để biết giọng nào chạy được.
 
 Nếu không dùng Netlify: dán khóa vào ô trong ⚙️ (chỉ lưu trên máy đó).
+
+BẢN v4 (bổ sung)
+- Mạng yếu / hết lượt AI / chưa có khóa: robot tự chuyển sang chế độ thiết bị (bài học có sẵn + giọng tiếng Việt của điện thoại). Có mạng và còn lượt thì tự quay lại Gemini.
+- Nếu điện thoại chưa có giọng tiếng Việt: robot hiện chữ và báo cách cài (Cài đặt -> Văn bản thành giọng nói), không đọc bằng tiếng Anh nữa.
+- Mở app một lần có Internet để lưu vỏ app; sau đó mở được cả khi mất mạng.
+- Hát bằng file nhạc: xem songs/README.txt. Robot phát file và nhép miệng theo âm thanh.

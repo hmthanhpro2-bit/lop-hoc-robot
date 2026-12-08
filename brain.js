@@ -1,6 +1,6 @@
 /* Bộ não: hiểu câu nói, chạy bài học offline, và gọi AI online (nếu bật) */
 window.Brain = (function () {
-  const D = window.DATA;
+  const D = window.DATA_OFF;
   const B = {
     mode: null, quiz: null, last: [], hist: [], char: 'alex', streak: 0, mathLevelUp: 0, seenEng: [],
     queues: {}, cfg: { on: true, provider: 'pollinations', key: '', model: '', url: '' }

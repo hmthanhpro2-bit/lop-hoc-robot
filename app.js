@@ -25,6 +25,35 @@
   const online = () => navigator.onLine !== false;
   const ready = () => AI.mode() !== 'none';
   const canTalk = () => ready() && online() && Date.now() >= aiBackoffUntil;
+  let curMode = '', localP = null, noViToast = 0, songs = [], songsP = null;
+  /* chế độ thiết bị (Brain + giọng/mic của thiết bị) chỉ nạp khi cần, để khởi động nhanh */
+  function loadLocal() {
+    if (window.Brain && window.Speech) return Promise.resolve(true);
+    if (!localP) localP = ['offline-data.js', 'brain.js', 'speech.js'].reduce((p, src) => p.then(() => new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = rej; document.head.appendChild(e); })), Promise.resolve())
+      .then(() => { wireSpeechMic(); return true; }).catch(() => { localP = null; return false; });
+    return localP;
+  }
+  const micIsOn = () => curMode === 'local' ? !!(window.Speech && Speech.mic.want) : Voice.micOn();
+  function wireSpeechMic() {
+    Speech.mic.onState = st => { if (curMode === 'local') { refreshOrb(); } };
+    Speech.mic.onInterim = t => setHeard(t);
+    Speech.mic.onFinal = (t, alts) => {
+      if (!started || busy || thinking) return;
+      let best = t; if (alts && alts.length > 1) { const k = alts.find(a => detectName(a)); if (k) best = k; }
+      onUser(best);
+    };
+    Speech.mic.onError = e => { if (e === 'denied') { document.body.classList.add('kb'); toast('Chưa được phép dùng micro. Hãy bấm ⌨️ để gõ chữ.', 5000); } else if (e === 'network') { document.body.classList.add('kb'); } };
+  }
+  async function syncMode() {
+    if (!started) return;
+    const m = canTalk() ? 'cloud' : 'local'; if (m === curMode) return; curMode = m;
+    if (m === 'local') {
+      Voice.micStop(); const ok = await loadLocal();
+      if (ok && Speech.hasSTT) Speech.micStart(); else document.body.classList.add('kb');
+      if (charKey) toast('Đang dùng chế độ thiết bị (không cần Internet).', 3500);
+    } else { if (window.Speech) Speech.micStop(); await openMic(); }
+    updateNet(); refreshOrb(); if (!charKey) showIdle();
+  }
 
   /* ---------- giao diện ---------- */
   function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 3400); }
@@ -45,22 +74,19 @@
   function setCaption(t, keep) { clearTimeout(capT); capEl.textContent = t || ''; capEl.classList.toggle('on', !!t); if (t && !keep) capT = setTimeout(() => capEl.classList.remove('on'), 9000); }
   function setHeard(t) { heardEl.textContent = t ? '🗣️ ' + t : ''; heardEl.classList.toggle('on', !!t); }
   function showIdle() {
-    if (!ready()) showBoard('🔑\nChưa có khóa Google API\nBấm ⚙️ để dán khóa hoặc cài trên Netlify');
-    else if (!online()) showBoard('📶\nCần có Internet\nBạn kết nối mạng rồi gọi tên robot nhé');
+    if (!canTalk()) showBoard('📴\nĐang dùng giọng thiết bị\nGọi tên bạn robot nhé!\nAlex ơi · Sarah ơi · Linda ơi');
     else showBoard('👂\nGọi tên bạn robot nhé!\nAlex ơi · Sarah ơi · Linda ơi');
     $('#bench').classList.toggle('off', !!charKey); if (!charKey) setCaption('');
   }
   function updateNet() {
     const el = $('#net'), m = AI.mode();
-    el.textContent = !online() ? '📶 Mất mạng' : m === 'proxy' ? '☁️ Gemini' : m === 'key' ? '🔑 Gemini' : '⚠️ Chưa có khóa';
-    el.className = 'pill ' + (online() && m !== 'none' ? 'on' : 'off');
+    el.textContent = !online() ? '📴 Thiết bị' : m === 'none' ? '📴 Thiết bị (chưa có khóa)' : Date.now() < aiBackoffUntil ? '📴 Thiết bị (nghỉ lượt AI)' : m === 'proxy' ? '☁️ Gemini' : '🔑 Gemini';
+    el.className = 'pill ' + (canTalk() ? 'on' : 'off');
   }
   function refreshOrb() {
     let cls = 'off', txt = '';
-    if (!ready()) txt = 'Chưa có khóa Google API – bấm ⚙️';
-    else if (!online()) txt = 'Đang chờ Internet…';
-    else if (!started) txt = 'Đang chuẩn bị micro…';
-    else if (!Voice.micOn()) txt = 'Micro đang tắt – chạm vào nút xanh để bật, hoặc bấm ⌨️ để gõ';
+    if (!started) txt = 'Đang chuẩn bị micro…';
+    else if (!micIsOn()) txt = 'Micro đang tắt – chạm vào nút xanh để bật, hoặc bấm ⌨️ để gõ';
     else if (busy) { cls = 'speak'; txt = (NAMES[charKey] || 'Robot') + ' đang nói…'; }
     else if (thinking) { cls = 'think'; txt = 'Mình đang suy nghĩ…'; }
     else if (hearing) { cls = 'hear'; txt = 'Mình đang nghe…'; }
@@ -80,12 +106,12 @@
     if (robot) robot.destroy();
     robot = Robot.create(robotEl, key);
     wrap.classList.remove('gone', 'out'); wrap.style.setProperty('--sc', robot.scale); void wrap.offsetWidth; wrap.classList.add('in');
-    charKey = key; AI.resetHistory(); cfg.lastChar = key;
+    charKey = key; AI.resetHistory(); cfg.lastChar = key; if (window.Brain) Brain.setChar(key);
     document.querySelectorAll('#chars button').forEach(b => b.classList.toggle('on', b.dataset.k === key));
     document.title = NAMES[key] + ' – Lớp học Robot'; buildQuick();
   }
   function stopAll() {
-    runId++; Voice.stopPlayback(); Music.stop(0.3); Voice.gate(false); busy = false;
+    runId++; Voice.stopPlayback(); Music.stop(0.3); if (window.Speech) { Speech.cancel(); Speech.musicStop(); } Voice.gate(false); busy = false;
     if (robot) { robot.setTalking(false); robot.setMouth(null); robot.setSinging(false); }
   }
   async function summon(key, thenText) {
@@ -103,7 +129,7 @@
     if (my !== runId) return;
     wrap.classList.remove('in'); wrap.classList.add('out'); await sleep(360); if (my !== runId) return;
     wrap.classList.add('gone'); if (robot) { robot.destroy(); robot = null; }
-    charKey = null; AI.resetHistory();
+    charKey = null; AI.resetHistory(); if (window.Brain) { Brain.clearQuiz(); Brain.state.mode = null; }
     document.querySelectorAll('#chars button').forEach(b => b.classList.remove('on')); document.title = 'Lớp học Robot – Alex, Sarah, Linda';
     buildQuick(); showIdle(); setHeard(''); refreshOrb();
   }
@@ -127,21 +153,30 @@
     return out;
   }
   const ttsOpts = ln => ({ voice: cfg.voices[charKey] || DEF_VOICES[charKey], style: AI.styleFor(ln.e, ln.song) });
+  const hasViVoice = () => !!(window.Speech && Speech.getVoices().some(v => /^vi/i.test(v.lang)));
+  async function deviceSpeak(ln, text, my) {
+    await loadLocal(); if (my !== runId) return;
+    const c = (window.DATA_OFF && DATA_OFF.chars[charKey]) || { pitch: 1.2, rate: 1 };
+    if (window.Speech && Speech.hasTTS && hasViVoice()) await Speech.speak(text, { lang: 'vi-VN', pitch: c.pitch + (ln.pitchAdd || 0), rate: (ln.rate || 1) * c.rate });
+    else {
+      if (Date.now() - noViToast > 60000) { noViToast = Date.now(); toast('Thiết bị chưa có giọng tiếng Việt. Vào Cài đặt điện thoại → Văn bản thành giọng nói → tải tiếng Việt. Tạm thời robot hiện chữ.', 8000); }
+      await sleep(Math.min(7000, 700 + text.length * 55));
+    }
+  }
   async function speakLine(ln, my) {
     const text = cleanText(ln.t); if (!text) return;
     let ok = false;
     if (canTalk()) {
       const buf = await Voice.getAudio(ln.t, ttsOpts(ln)); if (my !== runId) return;
       if (buf) { ok = true; await Voice.playBuffer(buf, cfg.pitch[charKey] || 1, v => robot && robot.setMouth(v)); }
-      else if (AI.st.lastError && Date.now() - lastTtsToast > 30000) { lastTtsToast = Date.now(); toast(AI.st.lastError, 6000); }
     }
-    if (!ok && my === runId) { robot && robot.setMouth(null); await sleep(Math.min(7000, 700 + text.length * 55)); } // không có giọng: giữ chữ trên màn hình đủ lâu để đọc
+    if (!ok && my === runId) { robot && robot.setMouth(null); await deviceSpeak(ln, text, my); }
   }
   async function play(plan, myRun) {
     if (!plan || !plan.lines || !robot) return;
     const my = myRun || (stopAll(), runId); if (my !== runId) return;
     const lines = expand(plan.lines); if (!lines.length) return;
-    busy = true; Voice.gate(true); robot.setListening(false); refreshOrb();
+    busy = true; Voice.gate(true); robot.setListening(false); if (window.Speech && curMode === 'local') Speech.micPause(); refreshOrb();
     if (plan.stars) addStars(plan.stars);
     const song = plan.music || '';
     const pf = i => { if (canTalk() && lines[i]) Voice.getAudio(lines[i].t, ttsOpts(lines[i])); };
@@ -152,7 +187,9 @@
       pf(i + 2);
       if (song) { Music.setLevel(ln.song ? 0.3 : 0.16, 0.3); if (ln.song) { await Music.waitBar(2600); if (my !== runId) return; } }
       robot.setEmotion(ln.e || 'happy'); robot.setAction(ln.song && (!ln.a || ln.a === 'idle') ? 'sing' : (ln.a || 'idle'));
-      if (ln.b || ln.em) showBoard(ln.b || '', ln.em);
+      if (plan.legacy || ln.b || ln.em) { if (ln.first !== false || plan.legacy) showBoard(ln.b || (plan.legacy ? ln.t : ''), ln.em); }
+      if (ln.sfx && window.Speech) try { Speech.sfx(ln.sfx); } catch (e) { /* bỏ qua */ }
+      if (ln.music === 'stop' && window.Speech) { Speech.musicStop(); robot.setSinging(false); } else if (ln.music && typeof ln.music === 'object' && window.Speech) { try { Speech.musicStart(ln.music); } catch (e) { /* bỏ qua */ } robot.setSinging(true); }
       setCaption(ln.t.replace(/\n/g, ' · '), true);
       robot.setTalking(true);
       await speakLine(ln, my); if (my !== runId) return;
@@ -161,10 +198,11 @@
     }
     if (my !== runId) return;
     if (song) { Music.setLevel(0.45, 0.4); await sleep(2200); if (my !== runId) return; Music.stop(1.4); robot.setSinging(false); }
-    robot.setTalking(false); robot.setMouth(null); robot.setAction('idle'); robot.setEmotion('happy');
-    busy = false; Voice.gate(false); lastAct = Date.now(); nudged = false;
+    if (window.Speech) Speech.musicStop();
+    robot.setTalking(false); robot.setMouth(null); robot.setSinging(false); robot.setAction('idle'); robot.setEmotion(window.Brain && Brain.state.quiz ? 'thinking' : 'happy');
+    busy = false; Voice.gate(false); if (window.Speech && curMode === 'local') Speech.micResume(); lastAct = Date.now(); nudged = false;
     clearTimeout(capT); capT = setTimeout(() => capEl.classList.remove('on'), 4000);
-    robot.setListening(Voice.micOn()); buildQuick(); refreshOrb();
+    robot.setListening(micIsOn()); buildQuick(); refreshOrb();
     if (plan.after) plan.after();
   }
 
@@ -174,14 +212,25 @@
     const sings = lines.some(l => l.song);
     return { lines, stars: r.st ? 1 : 0, music: sings ? (r.mu || 'vui') : '', bpm: r.bpm, after: r.bye ? () => leave() : null };
   }
-  function explainError(e) {
+  function markFail(e) {
     const now = Date.now();
-    if (e && e.status === 429) { aiBackoffUntil = Math.max(aiBackoffUntil, AI.st.cool.chat); toast('Đã dùng hết lượt miễn phí tạm thời của Google. Mình nghỉ một chút nhé.', 5000); }
-    else if (e && (e.status === 401 || e.status === 403)) { toast('Khóa API không hợp lệ hoặc chưa được phép. Bấm ⚙️ → “Kiểm tra AI và giọng”.', 7000); aiBackoffUntil = now + 60000; }
-    else if (!online()) toast('Đang mất mạng. Ứng dụng cần Internet để nói chuyện.', 4000);
-    else toast('Mạng hơi yếu, mình chưa nghe được. Bạn nói lại nhé!', 3500);
-    updateNet();
-    if (charKey && canTalk() && now - lastErrSpeak > 25000) { lastErrSpeak = now; play({ lines: [{ t: 'Mình chưa nghe rõ, bạn nói lại giúp mình nhé!', e: 'sad', a: 'idle' }] }); }
+    if (e && e.status === 429) { aiBackoffUntil = Math.max(aiBackoffUntil, AI.st.cool.chat, now + 30000); toast('Đã hết lượt miễn phí tạm thời của Google. Robot chuyển sang giọng thiết bị.', 5000); }
+    else if (e && (e.status === 401 || e.status === 403)) { aiBackoffUntil = now + 60000; toast('Khóa API không hợp lệ hoặc chưa được phép. Bấm ⚙️ → “Kiểm tra AI và giọng”.', 7000); }
+    else if (e && e.name === 'AbortError') { aiBackoffUntil = now + 25000; toast('Mạng yếu, robot tạm dùng chế độ thiết bị.', 4000); }
+    else aiBackoffUntil = now + 10000;
+    updateNet(); syncMode();
+  }
+  async function localAnswer(text) {
+    if (!charKey || !text) return false;
+    if (!(await loadLocal())) { toast('Chưa nạp được dữ liệu thiết bị. Hãy mở app một lần khi có Internet.', 5000); return false; }
+    Brain.setChar(charKey); let plan = null;
+    try { plan = await Brain.handle(text); } catch (e) { console.error(e); }
+    if (plan) { play(Object.assign(plan, { legacy: true })); return true; }
+    return false;
+  }
+  function explainError(e) {
+    const now = Date.now(); markFail(e);
+    if (charKey && now - lastErrSpeak > 25000) { lastErrSpeak = now; play({ lines: [{ t: 'Mình chưa nghe rõ, bạn nói lại giúp mình nhé!', e: 'sad', a: 'idle' }] }); }
   }
   function applyResult(r) {
     if (!r || !r.ok) return;
@@ -196,10 +245,14 @@
     play(toPlan(r));
   }
   async function askAI(payload) {
-    if (!canTalk()) { explainError(new Error('offline')); return; }
+    if (!canTalk()) { if (payload.text) { syncMode(); await localAnswer(payload.text); } return; }
     thinking = true; refreshOrb(); if (robot && charKey) { robot.setEmotion('thinking'); robot.setAction('think'); }
     try { applyResult(await AI.converse(Object.assign({ char: charKey, memory: cfg.memory, progress: cfg.progress, wake: !charKey }, payload))); }
-    catch (e) { console.warn('AI lỗi', e); if (robot && charKey) robot.setAction('idle'); explainError(e); }
+    catch (e) {
+      console.warn('AI lỗi', e); if (robot && charKey) robot.setAction('idle');
+      markFail(e); thinking = false;
+      if (payload.text && charKey) await localAnswer(payload.text); else if (payload.audio && charKey) toast('Mình chưa nghe rõ, bạn nói lại nhé!', 3000);
+    }
     finally { thinking = false; refreshOrb(); }
   }
   const ask = text => askAI({ text });
@@ -225,12 +278,45 @@
     const ch = detectName(text);
     if (ch && ch !== charKey) { const rest = text.replace(/\b(alex|sarah|linda)\b\s*(ơi|à)?/i, '').trim(); summon(ch, rest.length > 2 ? text : null); return; }
     if (thinking) return;
+    const sg = await findSong(text); if (sg) { playSong(sg); return; }
     stopAll(); ask(text);
   }
   function runMode(id) {
     const m = D.modes.find(x => x.id === id); if (!m) return;
     if (!charKey) { summon(cfg.lastChar || 'alex', m.say); return; }
+    if (id === 'hat') { findSong('hát', true).then(sg => { if (sg) playSong(sg); else { stopAll(); setHeard(m.say); ask(m.say); } }); return; }
     stopAll(); setHeard(m.say); ask(m.say);
+  }
+
+  /* ---------- bài hát có sẵn: phát file nhạc, robot nhép miệng theo âm thanh ---------- */
+  const norm = t => String(t).toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function loadSongs() {
+    if (!songsP) songsP = fetch('songs/list.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(a => { songs = Array.isArray(a) ? a.filter(x => x && x.file && x.title) : []; return songs; }).catch(() => { songs = []; return songs; });
+    return songsP;
+  }
+  async function findSong(text, any) {
+    const list = await loadSongs(); if (!list.length) return null;
+    const n = norm(text); if (!any && !/\b(hat|ca|nghe|mo|bat)\b/.test(n)) return null;
+    const hit = list.find(s => [s.title].concat(s.keys || []).some(k => k && n.includes(norm(k))));
+    if (hit) return hit;
+    return any || /\b(mot bai|bai khac|bai nao|bai bat ky)\b/.test(n) ? list[Math.floor(Math.random() * list.length)] : null;
+  }
+  async function playSong(sg) {
+    if (!charKey || !robot) return; stopAll(); const my = runId;
+    busy = true; Voice.gate(true); robot.setListening(false); if (window.Speech && curMode === 'local') Speech.micPause(); refreshOrb();
+    showBoard('🎵\n' + sg.title, '🎤'); setCaption('Đang tải bài hát…', true); robot.setEmotion('happy'); robot.setAction('sing');
+    let buf = null;
+    try { const r = await fetch('songs/' + encodeURI(sg.file)); if (r.ok) buf = await Voice.decode(await r.arrayBuffer()); } catch (e) { /* bỏ qua */ }
+    if (my !== runId) return;
+    if (!buf) { toast('Chưa tải được bài hát. Cần có Internet ở lần đầu tiên.', 4500); busy = false; Voice.gate(false); robot.setAction('idle'); setCaption(''); refreshOrb(); return; }
+    robot.setSinging(true); robot.setTalking(true); const t0 = performance.now(), ly = sg.lyrics || []; let li = -1;
+    const tm = setInterval(() => { const sec = (performance.now() - t0) / 1000; let k = -1; for (let i = 0; i < ly.length; i++) if (ly[i][0] <= sec) k = i; if (k !== li) { li = k; setCaption(k >= 0 ? ly[k][1] : '🎵 ' + sg.title, true); } }, 200);
+    if (!ly.length) setCaption('🎵 ' + sg.title, true);
+    await Voice.playBuffer(buf, 1, v => robot && robot.setMouth(Math.min(1, v * 1.15)));
+    clearInterval(tm); if (my !== runId) return;
+    robot.setTalking(false); robot.setMouth(null); robot.setSinging(false); robot.setAction('wave'); addStars(1);
+    busy = false; Voice.gate(false); lastAct = Date.now(); nudged = false; if (window.Speech && curMode === 'local') Speech.micResume();
+    robot.setListening(micIsOn()); setCaption('Bạn thấy bài hát hay không? 😊'); refreshOrb();
   }
 
   /* ---------- micro ---------- */
@@ -254,15 +340,15 @@
     return beginP;
   }
   async function beginOnce(gesture) {
-    if (started || !ready()) return;
+    if (started) return;
     if (gesture) await Voice.unlock();
     const micOk = await openMic();
     if (!micOk && !gesture) { showSplash('Chạm vào màn hình để bật micro và loa.'); return; }
     if (!Voice.isRunning() && micOk && !gesture) { showSplash('Chạm vào màn hình một lần để mở loa. Sau đó chỉ cần gọi tên robot.'); return; }
-    started = true; $('#start').classList.add('hidden'); refreshOrb(); showIdle();
+    started = true; $('#start').classList.add('hidden'); curMode = 'cloud'; syncMode(); refreshOrb(); showIdle(); loadSongs();
   }
   function bindFirstTap() {
-    const h = e => { if (started) { window.removeEventListener('pointerdown', h, true); window.removeEventListener('keydown', h, true); return; } if (e.target.closest && e.target.closest('#settings,#btnSet,#btnKb')) return; if (ready()) begin(true); };
+    const h = e => { if (started) { window.removeEventListener('pointerdown', h, true); window.removeEventListener('keydown', h, true); return; } if (e.target.closest && e.target.closest('#settings,#btnSet,#btnKb')) return; begin(true); };
     window.addEventListener('pointerdown', h, true); window.addEventListener('keydown', h, true);
   }
 
@@ -275,9 +361,9 @@
     $('#sKey').value = cfg.key; $('#sChat').value = cfg.chatModel; $('#sTts').value = cfg.ttsModel;
     $('#sSens').value = cfg.sens; $('#sSensV').textContent = Number(cfg.sens).toFixed(1); $('#sSleep').checked = cfg.sleep;
     const m = AI.mode();
-    $('#aiStatus').textContent = (m === 'proxy' ? '☁️ Đang dùng Google Gemini qua máy chủ Netlify của bạn (khóa được giấu an toàn).' : m === 'key' ? '🔑 Đang dùng Google Gemini bằng khóa cá nhân trên máy này.' : '⚠️ Chưa có khóa API: app chưa nói chuyện được. Cài GEMINI_API_KEY trên Netlify (rồi Deploy lại) hoặc dán khóa bên dưới.') + (AI.st.lastError ? '  ⚠️ ' + AI.st.lastError : '');
+    $('#aiStatus').textContent = (m === 'proxy' ? '☁️ Đang dùng Google Gemini qua máy chủ Netlify của bạn (khóa được giấu an toàn).' : m === 'key' ? '🔑 Đang dùng Google Gemini bằng khóa cá nhân trên máy này.' : '⚠️ Chưa có khóa API: robot đang dùng chế độ thiết bị. Cài GEMINI_API_KEY trên Netlify (rồi Deploy lại) hoặc dán khóa bên dưới.') + (AI.st.lastError ? '  ⚠️ ' + AI.st.lastError : '');
   }
-  async function reDetect() { await AI.detect(cfg); updateNet(); fillSettings(); refreshOrb(); if (!charKey) showIdle(); if (ready() && !started) begin(false); }
+  async function reDetect() { await AI.detect(cfg); updateNet(); fillSettings(); refreshOrb(); if (!charKey) showIdle(); if (!started) begin(false); syncMode(); }
   function bindSettings() {
     $('#btnSet').addEventListener('click', () => { fillSettings(); $('#settings').classList.remove('hidden'); });
     $('#btnClose').addEventListener('click', () => $('#settings').classList.add('hidden'));
@@ -338,15 +424,16 @@
   }
 
   $('#form').addEventListener('submit', e => { e.preventDefault(); const v = $('#txt').value; $('#txt').value = ''; onUser(v); });
-  $('#mic').addEventListener('click', async () => { if (Voice.micOn()) { Voice.micStop(); refreshOrb(); } else { await Voice.unlock(); await begin(true); await openMic(); refreshOrb(); } });
-  orb.addEventListener('click', async () => { if (!ready()) return; if (!Voice.micOn()) { await Voice.unlock(); await openMic(); refreshOrb(); } });
-  $('#btnGo').addEventListener('click', () => { if (ready()) begin(true); });
+  $('#mic').addEventListener('click', async () => { if (micIsOn()) { Voice.micStop(); if (window.Speech) Speech.micStop(); refreshOrb(); } else { await Voice.unlock(); await begin(true); if (curMode === 'local' && window.Speech && Speech.hasSTT) Speech.micStart(); else await openMic(); refreshOrb(); } });
+  orb.addEventListener('click', async () => { if (curMode === 'local') return; if (!Voice.micOn()) { await Voice.unlock(); await openMic(); refreshOrb(); } });
+  $('#btnGo').addEventListener('click', () => begin(true));
   wrap.addEventListener('click', () => { if (busy) { stopAll(); robot && robot.setEmotion('happy'); refreshOrb(); } });
   document.addEventListener('visibilitychange', async () => {
-    if (document.hidden) { stopAll(); Voice.micStop(); refreshOrb(); }
-    else if (started && ready()) { try { await Voice.unlock(); await Voice.micStart(); } catch (e) { /* chờ người dùng chạm */ } refreshOrb(); }
+    if (document.hidden) { stopAll(); Voice.micStop(); if (window.Speech) Speech.micStop(); refreshOrb(); }
+    else if (started) { if (curMode === 'local') { if (window.Speech && Speech.hasSTT) Speech.micStart(); } else { try { await Voice.unlock(); await Voice.micStart(); } catch (e) { /* chờ người dùng chạm */ } } refreshOrb(); }
   });
   setInterval(() => {
+    syncMode();
     if (!started || !charKey || busy || thinking || !cfg.sleep) return;
     const idle = Date.now() - lastAct;
     if (idle > 150000) leave();
@@ -356,11 +443,11 @@
   async function boot() {
     Voice.V.sens = cfg.sens; build(); bindSettings(); bindParallax(); showIdle(); refreshOrb(); bindFirstTap();
     await AI.detect(cfg); updateNet(); showIdle(); refreshOrb();
-    if (!ready()) { fillSettings(); $('#settings').classList.remove('hidden'); return; }
+    if (!ready()) toast('Chưa có khóa Google: robot dùng giọng thiết bị. Bấm ⚙️ để thêm khóa.', 6000);
     begin(false);
   }
   boot();
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-  window.__app = { onUser, summon, begin, leave, stopAll, play, state: () => ({ charKey, started, busy, thinking, mode: AI.mode(), stars: cfg.stars, caption: capEl.textContent, orb: orb.className, mic: Voice.micOn(), audio: Voice.isRunning(), music: Music.isPlaying() }), get robot() { return robot; }, cfg };
+  window.__app = { onUser, summon, begin, leave, stopAll, play, state: () => ({ charKey, started, busy, thinking, mode: AI.mode(), stars: cfg.stars, caption: capEl.textContent, orb: orb.className, mic: micIsOn(), local: curMode === 'local', audio: Voice.isRunning(), music: Music.isPlaying() }), get robot() { return robot; }, cfg };
 })();
