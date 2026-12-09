@@ -152,12 +152,12 @@
     });
     return out;
   }
-  const ttsOpts = ln => ({ voice: cfg.voices[charKey] || DEF_VOICES[charKey], style: AI.styleFor(ln.e, ln.song) });
-  const hasViVoice = () => !!(window.Speech && Speech.getVoices().some(v => /^vi/i.test(v.lang)));
+  const ttsOpts = ln => ({ voice: cfg.voices[charKey] || DEF_VOICES[charKey], style: AI.styleFor(ln.e, ln.song, ln.lang) });
+  const hasVoice = lang => !!(window.Speech && Speech.getVoices().some(v => v.lang.toLowerCase().startsWith(String(lang || 'vi-VN').slice(0, 2))));
   async function deviceSpeak(ln, text, my) {
     await loadLocal(); if (my !== runId) return;
     const c = (window.DATA_OFF && DATA_OFF.chars[charKey]) || { pitch: 1.2, rate: 1 };
-    if (window.Speech && Speech.hasTTS && hasViVoice()) await Speech.speak(text, { lang: 'vi-VN', pitch: c.pitch + (ln.pitchAdd || 0), rate: (ln.rate || 1) * c.rate });
+    if (window.Speech && Speech.hasTTS && hasVoice(ln.lang)) await Speech.speak(text, { lang: ln.lang || 'vi-VN', pitch: c.pitch + (ln.pitchAdd || 0), rate: (ln.rate || 1) * c.rate });
     else {
       if (Date.now() - noViToast > 60000) { noViToast = Date.now(); toast('Thiết bị chưa có giọng tiếng Việt. Vào Cài đặt điện thoại → Văn bản thành giọng nói → tải tiếng Việt. Tạm thời robot hiện chữ.', 8000); }
       await sleep(Math.min(7000, 700 + text.length * 55));
@@ -208,7 +208,7 @@
 
   /* ---------- hiểu và trả lời ---------- */
   function toPlan(r) {
-    const lines = r.L.map((l, i) => ({ t: l.t, e: l.s ? 'singing' : l.e, a: l.a, song: l.s, b: i === 0 ? r.b : undefined, em: i === 0 ? r.em : undefined }));
+    const lines = r.L.map((l, i) => ({ t: l.t, lang: l.l === 'en' ? 'en-US' : 'vi-VN', e: l.s ? 'singing' : l.e, a: l.a, song: l.s, b: i === 0 ? r.b : undefined, em: i === 0 ? r.em : undefined }));
     const sings = lines.some(l => l.song);
     return { lines, stars: r.st ? 1 : 0, music: sings ? (r.mu || 'vui') : '', bpm: r.bpm, after: r.bye ? () => leave() : null };
   }

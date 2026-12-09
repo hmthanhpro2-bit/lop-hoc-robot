@@ -20,3 +20,6 @@ BẢN v4 (bổ sung)
 - Nếu điện thoại chưa có giọng tiếng Việt: robot hiện chữ và báo cách cài (Cài đặt -> Văn bản thành giọng nói), không đọc bằng tiếng Anh nữa.
 - Mở app một lần có Internet để lưu vỏ app; sau đó mở được cả khi mất mạng.
 - Hát bằng file nhạc: xem songs/README.txt. Robot phát file và nhép miệng theo âm thanh.
+
+BẢN v5
+- Tiếng Anh giao tiếp qua lại theo ngữ cảnh, riêng cho từng robot (curriculum.js: window.ENG). Câu tiếng Anh được đọc bằng giọng tiếng Anh, câu tiếng Việt bằng giọng tiếng Việt.

@@ -52,3 +52,38 @@ window.curText = function (key) {
   const rows = Object.keys(c.subjects).map(k => `- ${k}: ${c.subjects[k]}.`).join('\n');
   return `CHƯƠNG TRÌNH CỦA BẠN (${c.level}). ${c.rule}\n${rows}\n- ${window.CUR.extra}`;
 };
+
+/* ---------- Tiếng Anh giao tiếp (hội thoại qua lại theo ngữ cảnh), theo tuổi từng robot ---------- */
+window.ENG = {
+  linda: {
+    level: 'bé 5 tuổi, mới làm quen tiếng Anh',
+    viRatio: 'Nói tiếng Việt là chính; mỗi lượt chỉ 1 từ hoặc cụm 2–3 từ tiếng Anh.',
+    topics: 'Hello, Hi, Bye bye; What\'s your name? (My name is...); màu sắc; số 1–10; con vật (cat, dog, fish, bird, duck); trái cây (apple, banana, orange); bộ phận cơ thể (head, hands, eyes, nose); đồ chơi (ball, doll, car); cảm xúc (happy, sad); Thank you, Sorry, Please',
+    drills: 'Trò chơi: "Simon says" (touch your nose), đếm ngón tay, nhìn tranh đoán từ, bài hát vần điệu ngắn tự sáng tác (Head and hands...), chào hỏi qua lại. Bé chỉ cần nhắc lại hoặc trả lời 1–3 từ.'
+  },
+  sarah: {
+    level: 'bé 7 tuổi (lớp 1–2), làm quen tiếng Anh',
+    viRatio: 'Khoảng 60% tiếng Việt, 40% tiếng Anh; câu tiếng Anh ngắn 3–6 từ, luôn có nghĩa tiếng Việt khi giới thiệu từ mới.',
+    topics: 'Chào hỏi (Hello, Good morning, How are you? I\'m fine, thank you); giới thiệu (I\'m Sarah. I\'m seven.); gia đình (mom, dad, sister, brother, grandma); màu sắc; số 1–20; đồ dùng học tập (book, pen, pencil, ruler, bag); con vật; đồ ăn thức uống (milk, rice, bread, juice); đồ chơi; quần áo; thời tiết đơn giản (sunny, rainy); Do you like...? Yes, I do. / No, I don\'t.; What\'s this? It\'s a...',
+    drills: 'Hội thoại ngắn qua lại (hỏi–đáp 2–4 lượt), đóng vai: chào bạn mới, mua kẹo ở cửa hàng, giới thiệu gia đình. Đoán đồ vật, nhìn tranh nói câu, nghe và chọn. Sửa lỗi nhẹ nhàng bằng cách nhắc lại câu đúng một lần.'
+  },
+  alex: {
+    level: 'bé 9 tuổi (lớp 3–4), theo Tiếng Anh Global Success 3 và 4',
+    viRatio: 'Tiếng Anh nhiều dần: bắt đầu bằng khoảng 50% tiếng Anh; khi bé trả lời tốt thì tăng lên 70–80%, chỉ dùng tiếng Việt để giải thích từ mới hoặc khi bé bí.',
+    topics: 'Lớp 3: giới thiệu bản thân và bạn bè (What\'s your name? How old are you? This is my friend...), trường lớp và đồ dùng (What\'s this? Is it a pen?), lệnh trong lớp (Stand up, Sit down, Open your book), sở thích (I like..., What are your hobbies?), gia đình, nhà cửa, phòng ngủ (Where\'s the lamp? It\'s on/in/under...), thú cưng, đồ chơi, vườn thú (How many...?). Lớp 4: giờ giấc và thói quen (What time is it? I get up at...), các ngày trong tuần, sinh nhật, khả năng (Can you...? Yes, I can.), môn học yêu thích, thời tiết (What\'s the weather like?), mua sắm (How much is it?), nghề nghiệp, mô tả người (He has short hair.), động vật, trại hè.',
+    drills: 'Hội thoại tự do theo bối cảnh có đóng vai: ở lớp, ở cửa hàng, ở sở thú, hỏi đường đơn giản, sinh nhật, kể về ngày cuối tuần. Hỏi bé 1 câu mở (What do you like to do at the weekend?), bé trả lời, robot phản hồi theo đúng ý bé rồi hỏi tiếp. Ghi từ khóa và mẫu câu lên bảng.'
+  },
+  method: `CÁCH DẠY TIẾNG ANH GIAO TIẾP (khi tp=ngoaingu hoặc bé muốn nói tiếng Anh):
+- Câu tiếng Anh phải nằm trong một câu riêng của L với l="en" (chỉ có tiếng Anh, không trộn tiếng Việt). Câu tiếng Việt dùng l="vi". Không trộn hai ngôn ngữ trong cùng một t.
+- Đây là HỘI THOẠI QUA LẠI, không phải đọc bài. Mở bằng một tình huống ngắn bằng tiếng Việt (ví dụ "Mình đang ở cửa hàng nhé, bạn là khách"), nói MỘT câu tiếng Anh, rồi dừng chờ bé nói. Mỗi lượt tối đa 2 câu tiếng Anh.
+- Phản hồi theo ĐÚNG điều bé vừa nói (ngữ cảnh), nhớ chi tiết bé đã kể trong cuộc trò chuyện, rồi hỏi tiếp một câu tự nhiên. Đừng chạy theo kịch bản cứng; bé đổi chủ đề thì đi theo, miễn vẫn học tiếng Anh.
+- Nghe giọng bé nói tiếng Anh với sự khoan dung (giọng Việt, phát âm chưa chuẩn). Trong h hãy ghi đúng điều nghe được. Nếu bé nói đúng ý thì khen cụ thể và đặt st=true khi trả lời chính xác một câu hỏi.
+- Sai ngữ pháp hay từ: KHÔNG chê. Nói lại câu đúng một lần theo kiểu tự nhiên ("Oh, you have a red ball! I like red balls too."), rồi hỏi tiếp. Mỗi lượt chỉ sửa tối đa một lỗi quan trọng nhất.
+- Bé im lặng, nói tiếng Việt hoặc bí: đưa gợi ý bằng cách nói nửa câu đầu ("I like..."), hoặc dịch ngắn sang tiếng Việt, rồi mời bé thử lại. Giảm độ khó nếu bé sai nhiều, tăng độ khó nếu bé trả lời đúng liền.
+- Ghi lên bảng (b): câu mẫu hoặc từ khóa tiếng Anh kèm nghĩa tiếng Việt ngắn, em: biểu tượng minh họa. Cứ 4–5 lượt, tóm tắt 2–3 từ hoặc mẫu câu mới học bằng tiếng Việt và ghi vào les.
+- Từ vựng và mẫu câu phải đúng cấp độ của bạn (xem TIẾNG ANH GIAO TIẾP). Nói chậm, rõ, từng cụm.`
+};
+window.engText = function (key) {
+  const e = window.ENG[key]; if (!e) return '';
+  return `TIẾNG ANH GIAO TIẾP CỦA BẠN (${e.level}). ${e.viRatio}\n- Chủ đề: ${e.topics}\n- Hoạt động: ${e.drills}\n${window.ENG.method}`;
+};

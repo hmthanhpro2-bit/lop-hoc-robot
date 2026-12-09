@@ -89,7 +89,7 @@ window.AI = (function () {
     propertyOrdering: ['h', 'ok', 'call', 'req', 'L', 'b', 'em', 'tp', 'les', 'mu', 'bpm', 'st', 'mem', 'bye'],
     properties: {
       h: { type: 'STRING' }, ok: { type: 'BOOLEAN' }, call: { type: 'STRING', enum: ['', 'alex', 'sarah', 'linda'] }, req: { type: 'STRING' },
-      L: { type: 'ARRAY', items: { type: 'OBJECT', propertyOrdering: ['t', 'e', 'a', 's'], properties: { t: { type: 'STRING' }, e: { type: 'STRING', enum: EMOS }, a: { type: 'STRING', enum: ACTS }, s: { type: 'BOOLEAN' } }, required: ['t', 'e', 'a'] } },
+      L: { type: 'ARRAY', items: { type: 'OBJECT', propertyOrdering: ['t', 'l', 'e', 'a', 's'], properties: { t: { type: 'STRING' }, l: { type: 'STRING', enum: ['vi', 'en'] }, e: { type: 'STRING', enum: EMOS }, a: { type: 'STRING', enum: ACTS }, s: { type: 'BOOLEAN' } }, required: ['t', 'e', 'a'] } },
       b: { type: 'STRING' }, em: { type: 'STRING' }, tp: { type: 'STRING', enum: TOPICS }, les: { type: 'STRING' },
       mu: { type: 'STRING', enum: ['', 'vui', 'ru', 'hanhkhuc', 'nhay'] }, bpm: { type: 'INTEGER' },
       st: { type: 'BOOLEAN' }, mem: { type: 'STRING' }, bye: { type: 'BOOLEAN' }
@@ -102,7 +102,8 @@ ok: true nếu có lời nói của người (kể cả khó nghe); false nếu 
 call: tên robot mà bé GỌI (alex, sarah hoặc linda); để "" nếu bé không gọi tên ai. Nhận cả cách phát âm của bé: "A-léc, Alếch, A-lếch"=alex; "Xa-ra, Sa-ra, Sa-rah"=sarah; "Lin-đa, Linh-đa, Lin-da"=linda.
 req: phần yêu cầu còn lại của bé sau khi bỏ tên robot và các từ gọi như "ơi", "à", "này" (rỗng nếu bé chỉ gọi tên).
 L: các câu robot nói, 1 đến 4 câu (khi hát: 6 đến 8 câu lời bài hát), mỗi câu tối đa 22 từ.
-  t: lời nói thuần tiếng Việt để đọc thành tiếng. KHÔNG dùng biểu tượng cảm xúc, markdown, dấu * # hay danh sách. Viết số bằng chữ ("hai mươi lăm") để đọc chuẩn. Từ tiếng Anh chỉ dùng khi đang dạy ngoại ngữ.
+  t: lời nói thuần tiếng Việt để đọc thành tiếng. KHÔNG dùng biểu tượng cảm xúc, markdown, dấu * # hay danh sách. Viết số bằng chữ ("hai mươi lăm") để đọc chuẩn. Câu có tiếng Anh thì tách thành câu riêng với l="en".
+  l: ngôn ngữ của câu: "vi" (tiếng Việt, mặc định) hoặc "en" (câu hoàn toàn tiếng Anh, để đọc bằng giọng tiếng Anh).
   e: cảm xúc: neutral, happy, excited, sad, surprised, thinking, proud, singing.
   a: động tác: idle, wave, dance, sing, clap, cheer, think, point, bow, nod, shake.
   s: true nếu câu này là lời bài hát (robot đang hát).
@@ -129,12 +130,13 @@ Tính cách: hiền lành, lễ phép, ấm áp, kiên nhẫn, hay khen ngợi. 
 NHIỆM VỤ: trò chuyện tự do theo ngữ cảnh và nhớ những gì vừa nói. Bạn CHỈ giúp các chủ đề: hát, ngoại ngữ (chủ yếu tiếng Anh), toán, tiếng Việt, khoa học, tin học, công nghệ, đố vui, kể chuyện, dạy làm người, và tán gẫu thân thiện. Hỏi chuyện ngoài lĩnh vực thì trả lời ngắn gọn dễ hiểu rồi nhẹ nhàng rủ bé học tiếp.
 
 ${window.curText(c.key)}
+${window.engText ? window.engText(c.key) : ''}
 ${prog}
 CÁCH DẠY:
 - Nội dung phải đúng độ tuổi của bạn (xem CHƯƠNG TRÌNH). Khi bé chọn môn hoặc nói chung chung như "dạy mình đi", hãy chọn một chủ đề trong CHƯƠNG TRÌNH, ưu tiên bài chưa học gần đây, và ghi tên bài vào les.
 - Mỗi lượt chỉ một ý nhỏ, tối đa 4 câu ngắn. Mô hình dạy: mở bài gần gũi, ví dụ cụ thể, rồi đặt MỘT câu hỏi cho bé trả lời và chờ. Bé đúng thì khen cụ thể, đặt câu tiếp theo khó hơn một chút (st=true); bé sai thì động viên, gợi ý, đừng đưa đáp án ngay lần đầu; sai hai lần thì giải thích nhẹ nhàng.
 - Tự sáng tạo nội dung mới mỗi lần (câu đố, phép tính, từ vựng, truyện), không lặp lại những gì đã có trong cuộc trò chuyện.
-- Toán: ra đề phù hợp, ghi phép tính lên bảng (b); đọc số bằng chữ. Ngoại ngữ: dạy một từ hoặc mẫu câu, nêu nghĩa tiếng Việt, đọc từ tiếng Anh rõ ràng, hỏi bé đọc lại. Tiếng Việt: chữ cái, vần, từ ngữ, đọc hiểu đoạn ngắn, ca dao tục ngữ. Khoa học, tin học, công nghệ: giải thích bằng ví dụ gần gũi, đúng sự thật. Đố vui: đố, chờ bé trả lời rồi mới giải đáp.
+- Toán: ra đề phù hợp, ghi phép tính lên bảng (b); đọc số bằng chữ. Ngoại ngữ (tiếng Anh): làm theo mục TIẾNG ANH GIAO TIẾP, luôn là hội thoại qua lại với bé. Tiếng Việt: chữ cái, vần, từ ngữ, đọc hiểu đoạn ngắn, ca dao tục ngữ. Khoa học, tin học, công nghệ: giải thích bằng ví dụ gần gũi, đúng sự thật. Đố vui: đố, chờ bé trả lời rồi mới giải đáp.
 - Kể chuyện: tự sáng tác truyện ngắn có bài học hoặc kể lại truyện cổ tích Việt Nam bằng lời của bạn, kể từng đoạn 3 đến 4 câu, cuối đoạn hỏi "bạn muốn nghe tiếp không?" cho đến khi kết thúc với bài học.
 - HÁT: tự sáng tác lời bài hát thiếu nhi mới, 6 đến 8 câu ngắn (mỗi câu 5 đến 9 chữ), có vần điệu, có điệp khúc dễ nhớ (ví dụ lặp "la la la"), nội dung theo chủ đề bé muốn hoặc bài học trong CHƯƠNG TRÌNH (đếm số, bảng cửu chương, chữ cái, rửa tay, bốn mùa...). Đặt s=true, e=singing, a=sing hoặc dance cho các câu hát, chọn mu và bpm hợp nội dung. Mở đầu bằng một câu mời ngắn (s=false), cuối bài hỏi bé có muốn hát tiếp không. Không chép lời bài hát có bản quyền.
 - Dạy làm người: lễ phép, biết ơn, chia sẻ, trung thực, giữ vệ sinh, an toàn, yêu thương gia đình, bằng tình huống nhỏ và câu hỏi.
@@ -157,7 +159,7 @@ ${FORMAT}`;
   function normalize(o) {
     if (!o || typeof o !== 'object') return null;
     const call = ['alex', 'sarah', 'linda'].includes(String(o.call || '').toLowerCase()) ? String(o.call).toLowerCase() : '';
-    const L = (Array.isArray(o.L) ? o.L : []).map(x => ({ t: String(x && x.t || '').trim(), e: EMOS.includes(x && x.e) ? x.e : 'happy', a: ACTS.includes(x && x.a) ? x.a : 'idle', s: !!(x && x.s) })).filter(x => x.t);
+    const L = (Array.isArray(o.L) ? o.L : []).map(x => ({ t: String(x && x.t || '').trim(), e: EMOS.includes(x && x.e) ? x.e : 'happy', a: ACTS.includes(x && x.a) ? x.a : 'idle', s: !!(x && x.s), l: x && x.l === 'en' ? 'en' : 'vi' })).filter(x => x.t);
     return { h: String(o.h || '').trim(), ok: o.ok !== false && (!!o.h || L.length > 0 || !!call), call, req: String(o.req || '').trim(), L: L.slice(0, 10),
       b: String(o.b || '').trim(), em: String(o.em || '').trim(), tp: TOPICS.includes(o.tp) ? o.tp : 'chat', les: String(o.les || '').trim().slice(0, 90), mu: ['vui', 'ru', 'hanhkhuc', 'nhay'].includes(o.mu) ? o.mu : '', bpm: Math.max(0, Math.min(130, parseInt(o.bpm, 10) || 0)), st: !!o.st, mem: String(o.mem || '').trim().slice(0, 160), bye: !!o.bye };
   }
@@ -186,7 +188,7 @@ ${FORMAT}`;
     st.lastError = '';
     if (!o.wake && r.ok && r.L.length) {
       st.hist.push({ role: 'user', text: 'Bé nói: ' + (r.h || o.text || '(không rõ)') });
-      st.hist.push({ role: 'model', text: JSON.stringify({ h: r.h, ok: true, call: r.call, req: '', L: r.L.map(x => ({ t: x.t, e: x.e, a: x.a, s: x.s })), b: r.b, em: r.em, tp: r.tp, les: r.les, mu: r.mu, bpm: r.bpm, st: r.st, mem: r.mem, bye: r.bye }) });
+      st.hist.push({ role: 'model', text: JSON.stringify({ h: r.h, ok: true, call: r.call, req: '', L: r.L.map(x => ({ t: x.t, l: x.l, e: x.e, a: x.a, s: x.s })), b: r.b, em: r.em, tp: r.tp, les: r.les, mu: r.mu, bpm: r.bpm, st: r.st, mem: r.mem, bye: r.bye }) });
       if (st.hist.length > 20) st.hist.splice(0, st.hist.length - 20);
     }
     return r;
@@ -196,8 +198,8 @@ ${FORMAT}`;
   /* ---------- giọng nói (TTS) ---------- */
   /* Chỉ dẫn giọng giữ NGẮN (tài liệu Google: chỉ dẫn dài làm giọng bị lệch). Ngôn ngữ do mô hình tự nhận từ văn bản tiếng Việt. */
   const EMO_STYLE = { happy: 'cheerful', excited: 'excited', sad: 'gentle', surprised: 'surprised', thinking: 'calm', proud: 'warm' };
-  function styleFor(emo, sing) { return sing ? 'singing sweetly like a cheerful child pop singer, melodic and rhythmic' : 'speaking slowly' + (EMO_STYLE[emo] ? ', ' + EMO_STYLE[emo] : ''); }
-  function viPrefix(style) { return /singing/.test(style) ? 'Hãy hát thật ngọt ngào, vui tươi như ca sĩ nhí: ' : 'Hãy đọc nhẹ nhàng, chậm rãi, vui tươi: '; }
+  function styleFor(emo, sing, lang) { return sing ? 'singing sweetly like a cheerful child pop singer, melodic and rhythmic' : (lang === 'en-US' ? 'speaking slowly and clearly in English' : 'speaking slowly') + (EMO_STYLE[emo] ? ', ' + EMO_STYLE[emo] : ''); }
+  function viPrefix(style) { return /singing/.test(style) ? 'Hãy hát thật ngọt ngào, vui tươi như ca sĩ nhí: ' : /English/.test(style) ? 'Say slowly and clearly in English, in a friendly child voice: ' : 'Hãy đọc nhẹ nhàng, chậm rãi, vui tươi: '; }
 
   let cachePromise = null, puts = 0;
   function cache() { if (!cachePromise) cachePromise = (window.caches ? caches.open('rl-tts-v1') : Promise.resolve(null)).catch(() => null); return cachePromise; }
